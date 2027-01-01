@@ -6,8 +6,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-/** Release signing from WEARCODE_SIGNING (a properties file) or ~/.config/wear-code/signing.properties. */
-val releaseSigning: Properties? = (System.getenv("WEARCODE_SIGNING") ?: "${System.getProperty("user.home")}/.config/wear-code/signing.properties")
+/** Release signing from WEARCODE_SIGNING (a properties file) or ~/.config/t3-watch/signing.properties. */
+val releaseSigning: Properties? = (System.getenv("WEARCODE_SIGNING") ?: "${System.getProperty("user.home")}/.config/t3-watch/signing.properties")
     .let(::File).takeIf { it.isFile }?.let { f -> Properties().apply { f.inputStream().use(::load) } }
 
 android {
@@ -17,12 +17,13 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.leynier.wearcode"
+        applicationId = "io.github.yacobby.t3watch"
         minSdk = 30
         targetSdk = 37
-        // Release builds from a tag set these (see .github/workflows/release.yml).
+        // build.sh sets these.
         versionCode = System.getenv("WEARCODE_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = System.getenv("WEARCODE_VERSION_NAME") ?: "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -46,7 +47,7 @@ android {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // The project's release key when it is set up (CI or ~/.config/wear-code), else the local debug key.
+            // The project's release key when it is set up (CI or ~/.config/t3-watch), else the local debug key.
             signingConfig = if (releaseSigning != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
@@ -58,6 +59,16 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                it.maxHeapSize = "2g"
+            }
+        }
     }
 }
 
@@ -96,4 +107,10 @@ dependencies {
     implementation(libs.coroutines.play.services)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }

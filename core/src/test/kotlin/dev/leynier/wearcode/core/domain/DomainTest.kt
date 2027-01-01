@@ -26,12 +26,16 @@ private fun thread(
     updatedAt: String = "2026-11-27T10:00:00.000Z",
 ) = """{"id":"$id","projectId":"p1","title":"T $id","status":"$status","lineage":$lineage,
   "pendingRuntimeRequest":null,"latestVisibleMessage":{"id":"m","role":"assistant","text":"hola","updatedAt":"$updatedAt"},
-  "archivedAt":null,"deletedAt":null,"settledAt":null,"updatedAt":"$updatedAt","activeRunId":null,
+  "archivedAt":null,"deletedAt":null,"settledAt":null,"updatedAt":"$updatedAt","activeRunId":null,"latestRunId":"run-$id",
   "modelSelection":{"instanceId":"codex","model":"gpt-x"},"runtimeMode":"approval-required",
   "pullRequests":[{"snapshot":{"big":"payload"}}] $extra}"""
 
 private fun snapshot(vararg threads: String, projects: String = """[{"id":"p1","title":"Proj","defaultModelSelection":null,"updatedAt":"2026-11-01T00:00:00.000Z","archivedAt":null}]""") =
     json("""{"kind":"snapshot","snapshot":{"schemaVersion":1,"snapshotSequence":40,"threads":[${threads.joinToString(",")}],"archivedThreads":[],"projects":$projects}}""")
+
+/** Imported from an older T3 Code: the server sends "idle" and no run. */
+private const val NEVER_RAN = ""","latestRunId":null"""
+private const val AWAITED = ""","pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true}]"""
 
 private val NOW = Instant.parse("2026-11-27T12:00:00Z")
 
@@ -83,7 +87,8 @@ class ThreadListTest {
         assertEquals(ThreadStatus.GuestRequest, ThreadList.status(row("a", "running", ""","pendingGuestMessageCount":1""")))
         assertEquals(ThreadStatus.BlockedOnThread, ThreadList.status(row("a", "running", ""","blockedOnThreadWait":true""")))
         assertEquals(ThreadStatus.Working, ThreadList.status(row("a", "completed", ""","activityRunStatus":"starting"""")))
-        assertEquals(ThreadStatus.Waiting, ThreadList.status(row("a", "idle")))
+        assertEquals(ThreadStatus.Waiting, ThreadList.status(row("a", "completed", AWAITED)))
+        assertEquals(ThreadStatus.Ready, ThreadList.status(row("a", "idle", NEVER_RAN)))
         assertEquals(ThreadStatus.Limited, ThreadList.status(row("a", "failed", ""","lastErrorClass":"usage_limit"""")))
         assertEquals(ThreadStatus.Failed, ThreadList.status(row("a", "failed")))
         assertEquals(ThreadStatus.Ready, ThreadList.status(row("a", "interrupted")))
@@ -117,12 +122,78 @@ class ThreadListTest {
         assertEquals(listOf("work", "done"), items.map { it.id })
     }
 
+    @Test fun unreadResultsComeRightAfterWhatNeedsTheUser() {
+        val unread = ""","latestRunCompletedAt":"2026-11-27T10:00:00Z","lastVisitedAt":"2026-11-27T09:00:00Z""""
+        val state = ShellState().apply(snapshot(
+            thread("read", updatedAt = "2026-11-27T11:00:00.000Z"),
+            thread("run", "running"),
+            thread("pin", extra = ""","pinnedAt":"2026-11-20T00:00:00Z""""),
+            thread("new", extra = unread),
+            thread("ask", "running", ""","pendingRuntimeRequest":{"id":"r","kind":"command","createdAt":null}"""),
+        ))
+        assertEquals(listOf("ask", "new", "run", "pin", "read"), ThreadList.inbox(ThreadList.sections(state, NOW)).map { it.id })
+    }
+
+    @Test fun inboxPutsWhatNeedsTheUserFirstThenRunningAgents() {
+        val asks = ""","pendingRuntimeRequest":{"id":"r","kind":"command","createdAt":null}"""
+        val pinned = ""","pinnedAt":"2026-11-20T00:00:00Z""""
+        val state = ShellState().apply(snapshot(
+            thread("done"),
+            thread("pin", extra = pinned),
+            thread("run", "running"),
+            thread("pinned-run", "running", pinned),
+            thread("ask", "running", asks),
+            thread("pinned-ask", "running", asks + pinned),
+            thread("settled", extra = ""","settledOverride":"settled","settledAt":"2026-11-26T00:00:00Z""""),
+        ))
+        val order = ThreadList.inbox(ThreadList.sections(state, NOW)).map { it.id }
+        assertEquals(setOf("ask", "pinned-ask"), order.take(2).toSet())
+        assertEquals(setOf("run", "pinned-run"), order.subList(2, 4).toSet())
+        assertEquals(listOf("pin", "done"), order.drop(4))
+    }
+
+    @Test fun threadThatNeverRanDoesNotLeadTheInbox() {
+        val state = ShellState().apply(snapshot(
+            thread("imported", "idle", NEVER_RAN, updatedAt = "2026-09-22T14:44:06.475Z"),
+            thread("done"),
+            thread("held", "completed", AWAITED),
+        ))
+        val sections = ThreadList.sections(state, NOW)
+        assertEquals(listOf("held", "done", "imported"), ThreadList.inbox(sections).map { it.id })
+        assertEquals(1, Summary.of(listOf("env" to ThreadList.build(state, NOW)), nowMs = 0, online = 1, total = 1).working)
+    }
+
+    @Test fun backgroundWorkHoldsAThreadAsInT3Code() {
+        fun status(tasks: String, status: String = "completed", extra: String = "") =
+            ThreadList.status(row("a", status, ""","pendingBackgroundTasks":[$tasks]$extra"""))
+        // A dev server left running is not a wait; a subagent, or a kind added later, is.
+        assertEquals(ThreadStatus.Ready, status("""{"taskId":"t","kind":"command"}"""))
+        assertEquals(ThreadStatus.Ready, status("""{"taskId":"t","kind":"monitor","awaited":false}"""))
+        assertEquals(ThreadStatus.Waiting, status("""{"taskId":"t","kind":"subagent"}"""))
+        assertEquals(ThreadStatus.Waiting, status("""{"taskId":"t","kind":"something_new"}"""))
+        // What needs the user now shows over the wait.
+        val awaited = """{"taskId":"t","kind":"monitor","awaited":true}"""
+        assertEquals(ThreadStatus.Failed, status(awaited, "failed"))
+        assertEquals(ThreadStatus.Input, status("""{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true}"""))
+        val denied = ""","latestRunPermissionDenied":true,"latestRunCompletedAt":"2026-11-27T10:00:00.000Z""""
+        assertEquals(ThreadStatus.Ready, status(awaited, extra = denied))
+        assertEquals(ThreadStatus.Waiting, status(awaited, extra = """$denied,"lastVisitedAt":"2026-11-27T10:05:00.000Z""""))
+    }
+
+    @Test fun askingForUserActionWakesASnooze() {
+        fun snoozed(askedAt: String) = ShellState().apply(snapshot(thread("s", "completed", ""","snoozedUntil":"2026-11-27T18:00:00Z","snoozedAt":"2026-11-27T11:00:00Z",
+            "pendingBackgroundTasks":[{"taskId":"t","kind":"command","awaited":true,"needsUserAction":true,"needsUserActionAt":"$askedAt"}]""")))
+        assertTrue(ThreadList.build(snoozed("2026-11-27T10:30:00.000Z"), NOW).isEmpty())
+        assertEquals(1, ThreadList.build(snoozed("2026-11-27T11:30:00.000Z"), NOW).size)
+    }
+
     @Test fun sectionsFollowT3Shelves() {
         val snoozed = ""","snoozedUntil":"2026-11-27T18:00:00Z","snoozedAt":"2026-11-27T11:00:00Z""""
         val state = ShellState().apply(json("""{"kind":"snapshot","snapshot":{"schemaVersion":1,"snapshotSequence":1,"threads":[
             ${thread("ask", "running", ""","pendingRuntimeRequest":{"id":"r","kind":"command","createdAt":null}""")},
             ${thread("run", "running")},
-            ${thread("idle", "idle")},
+            ${thread("held", "completed", AWAITED)},
+            ${thread("imported", "idle", NEVER_RAN)},
             ${thread("done", "completed")},
             ${thread("pin", "completed", ""","pinnedAt":"2026-11-20T00:00:00Z"""")},
             ${thread("zz", "completed", snoozed)},
@@ -131,9 +202,9 @@ class ThreadListTest {
           ],"archivedThreads":[],"projects":[],"olderSettled":{"before":"2026-11-20T00:00:00Z","asOfSequence":1,"counts":[{"projectId":"p1","count":7},{"projectId":"p2","count":5}]}}}"""))
         val sections = ThreadList.sections(state, NOW)
         assertEquals(listOf("pin"), sections[ThreadSection.Pinned].map { it.id })
-        assertEquals(setOf("run", "idle"), sections[ThreadSection.Working].map { it.id }.toSet())
+        assertEquals(setOf("run", "held"), sections[ThreadSection.Working].map { it.id }.toSet())
         assertEquals("ask", sections[ThreadSection.Done].first().id)
-        assertEquals(setOf("ask", "done", "plan"), sections[ThreadSection.Done].map { it.id }.toSet())
+        assertEquals(setOf("ask", "done", "plan", "imported"), sections[ThreadSection.Done].map { it.id }.toSet())
         assertEquals(ThreadSection.entries, listOf(ThreadSection.Pinned, ThreadSection.Done, ThreadSection.Working, ThreadSection.Snoozed, ThreadSection.Settled))
         assertEquals(listOf("zz"), sections[ThreadSection.Snoozed].map { it.id })
         assertEquals(listOf("set"), sections[ThreadSection.Settled].map { it.id })

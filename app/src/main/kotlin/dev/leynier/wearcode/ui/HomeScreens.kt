@@ -1,5 +1,15 @@
 package dev.leynier.wearcode.ui
 
+import android.Manifest
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.leynier.wearcode.alerts.AlertCenter
+import dev.leynier.wearcode.core.domain.AlertMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.clickable
@@ -12,19 +22,16 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.wear.compose.material3.CompactButton
 import dev.leynier.wearcode.core.domain.Snooze
 import dev.leynier.wearcode.core.domain.ThreadSection
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Icon
-import androidx.wear.compose.material3.IconButton
 import androidx.wear.compose.material3.MaterialTheme
 import dev.leynier.wearcode.core.domain.ThreadItem
 import dev.leynier.wearcode.core.domain.ThreadStatus
@@ -45,14 +52,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.FilledTonalButton
+import androidx.wear.compose.material3.FilledIconButton
+import androidx.wear.compose.material3.FilledTonalIconButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.Text
@@ -93,12 +106,10 @@ fun HomeScreen(nav: NavHostController) {
         return
     }
 
-    // Pages swipe sideways like the desktop shelves: Active (pinned first, then everything else that is
-    // neither working nor shelved), Working, Snoozed and Settled. Empty pages are left out.
+    // One inbox answers "does anything need me?"; what is put away (Snoozed, Settled) sits a swipe to the side.
     val sectioned = environments.map { env -> env to ThreadList.sections(env.shell, now) }
     val pages = buildList {
         add(HomePage.Active)
-        if (sectioned.any { it.second[ThreadSection.Working].isNotEmpty() }) add(HomePage.Working)
         if (sectioned.any { it.second[ThreadSection.Snoozed].isNotEmpty() }) add(HomePage.Snoozed)
         if (sectioned.any { it.second[ThreadSection.Settled].isNotEmpty() || it.second.olderSettledCount > 0 }) add(HomePage.Settled)
     }
@@ -111,8 +122,7 @@ fun HomeScreen(nav: NavHostController) {
 }
 
 enum class HomePage(val sections: List<ThreadSection>) {
-    Active(listOf(ThreadSection.Pinned, ThreadSection.Done)),
-    Working(listOf(ThreadSection.Working)),
+    Active(listOf(ThreadSection.Working, ThreadSection.Pinned, ThreadSection.Done)),
     Snoozed(listOf(ThreadSection.Snoozed)),
     Settled(listOf(ThreadSection.Settled)),
 }
@@ -145,17 +155,18 @@ private fun HomePageList(
         LaunchedEffect(pending) { pending.forEach { loadOlder(it) } }
     }
     ScreenList(
-        edgeButton = { EdgeButton(onClick = { nav.navigate(Routes.NEW_TASK) }) { Text(stringResource(R.string.new_task)) } },
         // The first page jumps back to the top when data arrives or a thread starts waiting for the user.
         scrollToTopKey = if (page == HomePage.Active) sectioned.map { (env, sections) ->
-            env.shell.hasSnapshot to sections[ThreadSection.Done].filter { it.status.needsAttention }.map { it.id }
+            env.shell.hasSnapshot to ThreadList.inbox(sections).filter { it.status.needsAttention }.map { it.id }
         } else null,
     ) {
-        // The page title is the header: connection dot, shelf name and count, arrows to the sides, settings.
+        val inbox = if (page == HomePage.Active) sectioned.flatMap { (_, s) -> ThreadList.inbox(s) } else emptyList()
         val count = sectioned.sumOf { (_, s) -> page.sections.sumOf { s[it].size } + if (page == HomePage.Settled) s.olderSettledCount else 0 }
-        item(key = "page-title") { PageTitle(page, count, pages, connectionColor(environments)) { nav.navigate(Routes.SERVERS) } }
+        val loaded = sectioned.any { (env, _) -> env.shell.hasSnapshot }
+        item(key = "page-title") { PageTitle(if (loaded) headline(page, count, inbox) else AnnotatedString(stringResource(R.string.app_name)), onSettings = { nav.navigate(Routes.SERVERS) }, onNew = { nav.navigate(Routes.NEW_TASK) }) }
         for ((env, sections) in sectioned) {
-            val rows = page.sections.flatMap { section -> sections[section].map { section to it } }
+            val rows = if (page == HomePage.Active) ThreadList.inbox(sections).map { ThreadSection.Done to it }
+            else page.sections.flatMap { section -> sections[section].map { section to it } }
             val older = if (page == HomePage.Settled) sections.olderSettledCount else 0
             if (page == HomePage.Active || rows.isNotEmpty() || older > 0) {
                 item(key = "h-${env.environmentId}") { EnvironmentHeader(env, showName = environments.size > 1, onClick = { nav.navigate(Routes.SERVERS) }) }
@@ -178,6 +189,8 @@ private fun HomePageList(
                 ThreadRowButton(
                     item,
                     section,
+                    project = env.shell.projects[item.row.projectId]?.title,
+                    now = now,
                     onLongClick = { nav.navigate(Routes.menu(env.environmentId, item.id)) },
                 ) { nav.navigate(Routes.thread(env.environmentId, item.id)) }
             }
@@ -209,39 +222,46 @@ private fun HomePageList(
 
 private const val PAGE = 15
 
-/**
- * The home header: the shelf's name between arrows that point at the neighbouring pages, with the
- * connection dot and settings at the sides. The pager's dots at the bottom give the position.
- */
+/** The page in a few words, coloured by what matters most on it. */
 @Composable
-private fun PageTitle(page: HomePage, count: Int, pages: List<HomePage>, connection: Color, onSettings: () -> Unit) {
-    val index = pages.indexOf(page)
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(connection)
-            Spacer(Modifier.width(8.dp))
-            Text("‹", color = if (index > 0) Accent else Color.Transparent, style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.width(6.dp))
-            Text(pageText(page), style = MaterialTheme.typography.titleSmall, maxLines = 1)
-            Spacer(Modifier.width(5.dp))
-            Text(count.toString(), style = MaterialTheme.typography.labelMedium, color = Muted)
-            Spacer(Modifier.width(6.dp))
-            Text("›", color = if (index < pages.lastIndex) Accent else Color.Transparent, style = MaterialTheme.typography.titleSmall)
-            IconButton(onClick = onSettings, modifier = Modifier.size(32.dp)) {
-                Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings), modifier = Modifier.size(18.dp))
-            }
-        }
+private fun headline(page: HomePage, count: Int, inbox: List<ThreadItem>): AnnotatedString {
+    val waiting = inbox.count { it.status.needsAttention }
+    val unread = inbox.count { it.isUnread }
+    val working = inbox.count { ThreadList.isWorking(it) }
+    val (text, number, color) = when {
+        page != HomePage.Active -> Triple(sectionText(page.sections.last()), count, Color.White)
+        waiting > 0 -> Triple(stringResource(R.string.section_needs), waiting, Accent)
+        unread > 0 -> Triple(stringResource(R.string.section_unread), unread, UnreadColor)
+        working > 0 -> Triple(stringResource(R.string.section_working), working, WorkingColor)
+        else -> Triple(stringResource(R.string.all_quiet), null, Color.White)
+    }
+    return buildAnnotatedString {
+        withStyle(SpanStyle(color = color)) { append(text) }
+        if (number != null) withStyle(SpanStyle(color = Muted)) { append(" $number") }
     }
 }
 
-private fun connectionColor(environments: List<EnvironmentState>): Color = when {
-    environments.any { it.status == ConnectionStatus.Live } -> WorkingColor
-    environments.all { it.status == ConnectionStatus.Connecting || it.status == ConnectionStatus.Stopped } -> Muted
-    else -> ErrorColor
-}
-
+/** The home header: what needs the user, between settings and the one bright button, a new thread. */
 @Composable
-private fun pageText(page: HomePage): String = if (page == HomePage.Active) stringResource(R.string.section_done) else sectionText(page.sections.last())
+private fun PageTitle(title: AnnotatedString, onSettings: () -> Unit, onNew: () -> Unit) {
+    // Low and narrow: the threads below are what the user came for. The taps still cover 48 dp.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        FilledTonalIconButton(onClick = onSettings, modifier = Modifier.size(28.dp)) {
+            Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings), modifier = Modifier.size(16.dp))
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 100.dp).padding(horizontal = 5.dp),
+        )
+        FilledIconButton(onClick = onNew, modifier = Modifier.size(28.dp)) {
+            Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.new_task), modifier = Modifier.size(18.dp))
+        }
+    }
+}
 
 @Composable
 private fun sectionText(section: ThreadSection): String = stringResource(
@@ -254,33 +274,56 @@ private fun sectionText(section: ThreadSection): String = stringResource(
     },
 )
 
-/** Urgent rows carry an amber tint, active ones the tonal surface, done and shelved ones stay quiet. */
+/**
+ * Amber rows wait for the user and a blue dot marks a result nobody read yet; those two show their whole
+ * title. Every other row is one line of title on the same quiet surface, so more of them fit.
+ */
 @Composable
-private fun ThreadRowButton(item: ThreadItem, section: ThreadSection, onLongClick: () -> Unit, onClick: () -> Unit) {
-    val longLabel = stringResource(R.string.thread_actions)
+private fun ThreadRowButton(item: ThreadItem, section: ThreadSection, project: String?, now: Instant, onLongClick: () -> Unit, onClick: () -> Unit) {
     val wake = item.row.snoozedUntil?.takeIf { section == ThreadSection.Snoozed }?.let { Snooze.parse(it) }
-    val secondary = wake?.let { stringResource(R.string.snoozed_until, it.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm", currentLocale()))) }
-        ?: statusText(item.status)
-    val title: @Composable RowScope.() -> Unit = { Text(item.row.title.ifBlank { "—" }, maxLines = 2) }
-    val status: @Composable RowScope.() -> Unit = { Text(secondary, maxLines = 1, color = if (wake != null) Muted else statusColor(item.status)) }
-    val icon: @Composable BoxScope.() -> Unit = { StatusDot(if (wake != null) Muted else statusColor(item.status)) }
     val urgent = item.status.needsAttention && section != ThreadSection.Snoozed && section != ThreadSection.Settled
-    when {
-        urgent -> Button(
-            onClick = onClick,
-            onLongClick = onLongClick,
-            onLongClickLabel = longLabel,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = UrgentContainer, contentColor = Color.White),
-            icon = icon,
-            secondaryLabel = status,
-            label = title,
-        )
-        section == ThreadSection.Pinned || section == ThreadSection.Working -> FilledTonalButton(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longLabel, modifier = Modifier.fillMaxWidth(), icon = icon, secondaryLabel = status, label = title)
-        else -> OutlinedButton(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longLabel, modifier = Modifier.fillMaxWidth(), icon = icon, secondaryLabel = status, label = title)
+    val unread = item.isUnread && section != ThreadSection.Snoozed && section != ThreadSection.Settled
+    val color = when {
+        wake != null -> Muted
+        unread && item.status == ThreadStatus.Ready -> UnreadColor
+        else -> statusColor(item.status)
     }
+    val state = when {
+        wake != null -> stringResource(R.string.snoozed_until, wake.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm", currentLocale())))
+        unread && item.status == ThreadStatus.Ready -> stringResource(R.string.unread)
+        // "Done" on every finished row says nothing; its age and project do.
+        item.status == ThreadStatus.Ready -> null
+        else -> statusText(item.status)
+    }
+    val age = if (wake == null) Snooze.parse(item.row.updatedAt)?.let { shortAge(it, now) } else null
+    val details = buildAnnotatedString {
+        if (state != null) withStyle(SpanStyle(color = color)) { append(state) }
+        // The project goes last: it is the part that can be cut off.
+        for (part in listOfNotNull(age, project)) {
+            if (length > 0) append(" · ")
+            append(part)
+        }
+    }
+    FilledTonalButton(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        onLongClickLabel = stringResource(R.string.thread_actions),
+        // With the gap to the next row this is 48 dp; larger text makes it grow.
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+        colors = if (urgent) ButtonDefaults.buttonColors(containerColor = UrgentContainer, contentColor = Color.White, secondaryContentColor = Color(0xFFD8C3A0)) else ButtonDefaults.filledTonalButtonColors(),
+        icon = { StatusDot(color) },
+        secondaryLabel = { Text(details, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = {
+            Text(
+                item.row.title.ifBlank { "—" },
+                maxLines = if (urgent || unread) 2 else 1,
+                fontWeight = if (unread) FontWeight.Bold else null,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+    )
 }
-
 
 @Composable
 private fun EnvironmentHeader(env: EnvironmentState, showName: Boolean, onClick: () -> Unit) {
@@ -340,6 +383,8 @@ fun ServersScreen(nav: NavHostController) {
             }
         }
         item { Text(stringResource(R.string.remove_server_note), color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall) }
+        item { SectionLabelText(stringResource(R.string.alerts)) }
+        item { AlertsButton() }
         item { SectionLabelText(stringResource(R.string.display)) }
         item {
             val context = LocalContext.current
@@ -388,6 +433,47 @@ fun ServersScreen(nav: NavHostController) {
     }
 }
 
+/** Which alerts to get; a tap goes to the next choice, or first to Android's permission when that is missing. */
+@Composable
+private fun AlertsButton() {
+    val context = LocalContext.current
+    var mode by remember { mutableStateOf(AlertCenter.mode(context)) }
+    var allowed by remember { mutableStateOf(AlertCenter.allowed(context)) }
+    LifecycleResumeEffect(Unit) {
+        allowed = AlertCenter.allowed(context)
+        onPauseOrDispose { }
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        allowed = granted
+        // Once refused, Android no longer asks; its own settings still can.
+        if (!granted) runCatching {
+            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }
+    }
+    FilledTonalButton(
+        onClick = {
+            if (!allowed && mode != AlertMode.Off) return@FilledTonalButton ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            mode = AlertMode.entries[(mode.ordinal + 1) % AlertMode.entries.size]
+            AlertCenter.setMode(context, mode)
+        },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.alerts_setting)) },
+        secondaryLabel = {
+            Text(
+                stringResource(
+                    when {
+                        mode == AlertMode.Off -> R.string.alerts_off
+                        !allowed -> R.string.alerts_allow
+                        mode == AlertMode.Needed -> R.string.alerts_needed
+                        else -> R.string.alerts_all
+                    },
+                ),
+                color = Muted,
+            )
+        },
+    )
+}
+
 @Composable
 private fun SectionLabelText(text: String) {
     Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
@@ -397,7 +483,8 @@ private fun SectionLabelText(text: String) {
 fun AddServerScreen(nav: NavHostController, environmentId: String?) {
     val repo = LocalContext.current.repository
     val existing = environmentId?.let { repo.client(it)?.session }
-    var address by remember { mutableStateOf(existing?.baseUrl.orEmpty()) }
+    val handoff = remember { PairingHandoff.take() }
+    var address by remember { mutableStateOf(handoff ?: existing?.baseUrl.orEmpty()) }
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -417,6 +504,9 @@ fun AddServerScreen(nav: NavHostController, environmentId: String?) {
         wrongEnvironment = stringResource(R.string.pair_error_wrong_environment),
         other = stringResource(R.string.pair_error_other),
     )
+
+    // A full link already carries its code: show where it leads and hide the one-time code.
+    val linked = (PairingInput.parse(address) as? PairingParseResult.Ok)?.target
 
     ScreenList(
         edgeButton = {
@@ -448,17 +538,18 @@ fun AddServerScreen(nav: NavHostController, environmentId: String?) {
         },
     ) {
         item { ListHeader { Text(stringResource(R.string.add_server)) } }
-        item { Text(stringResource(R.string.pair_from_phone), color = Muted, textAlign = TextAlign.Center) }
+        if (linked == null) item { Text(stringResource(R.string.pair_from_phone), color = Muted, textAlign = TextAlign.Center) }
         item {
-            Button(
+            FilledTonalButton(
                 onClick = editAddress,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.server_address)) },
-                secondaryLabel = { Text(address.ifBlank { stringResource(R.string.not_set) }, maxLines = 2) },
+                secondaryLabel = { Text(linked?.baseUrl ?: address.ifBlank { stringResource(R.string.not_set) }, maxLines = 3) },
             )
         }
-        item {
-            Button(
+        // Without this row the Pair button fits on a 40 mm screen, so a link needs no scrolling.
+        if (linked == null || code.isNotBlank()) item {
+            FilledTonalButton(
                 onClick = editCode,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.pairing_code)) },

@@ -24,13 +24,34 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+// Colour carries state only: amber waits for the user, blue is a result not read yet, green is running, red failed.
 val Accent = Color(0xFFFFB74D)
-val WorkingColor = Color(0xFF81C995)
+val UnreadColor = Color(0xFFA8C7FA)
+val WorkingColor = Color(0xFF7DD3A0)
 val ErrorColor = Color(0xFFF28B82)
-val Muted = Color(0xFFB0B0B0)
-val UrgentContainer = Color(0xFF3D2A0E)
-val CodeContainer = Color(0xFF1E1E22)
-val UserBubble = Color(0xFF1B2433)
+val Muted = Color(0xFFA9ADB6)
+val UrgentContainer = Color(0xFF3A290F)
+val CodeContainer = Color(0xFF17191D)
+val UserBubble = Color(0xFF18212F)
+
+/**
+ * Quiet near-black surfaces on the OLED panel and one bright colour, kept for the single main
+ * action of a screen (Dictate, Start, Allow once).
+ */
+private val WatchColors = androidx.wear.compose.material3.ColorScheme(
+    primary = Color(0xFFA8C7FA),
+    primaryDim = Color(0xFF86A9E8),
+    primaryContainer = Color(0xFF1E3A66),
+    onPrimary = Color(0xFF071E3D),
+    onPrimaryContainer = Color(0xFFD7E3FF),
+    surfaceContainerLow = Color(0xFF121316),
+    surfaceContainer = Color(0xFF1D1F24),
+    surfaceContainerHigh = Color(0xFF292C32),
+    onSurface = Color(0xFFF1F2F5),
+    onSurfaceVariant = Color(0xFFA9ADB6),
+    outline = Color(0xFF555A64),
+    outlineVariant = Color(0xFF33363D),
+)
 
 @Composable
 fun statusText(status: ThreadStatus): String = stringResource(
@@ -76,16 +97,16 @@ fun relativeTime(epochMs: Long): String =
     if (System.currentTimeMillis() - epochMs < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.just_now)
     else DateUtils.getRelativeTimeSpanString(epochMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
+fun approvalKindRes(kind: String): Int = when (kind) {
+    "command" -> R.string.approval_command
+    "file-read" -> R.string.approval_file_read
+    "file-change" -> R.string.approval_file_change
+    "mcp-elicitation" -> R.string.approval_mcp
+    else -> R.string.approval_permission
+}
+
 @Composable
-fun approvalKindText(kind: String): String = stringResource(
-    when (kind) {
-        "command" -> R.string.approval_command
-        "file-read" -> R.string.approval_file_read
-        "file-change" -> R.string.approval_file_change
-        "mcp-elicitation" -> R.string.approval_mcp
-        else -> R.string.approval_permission
-    },
-)
+fun approvalKindText(kind: String): String = stringResource(approvalKindRes(kind))
 
 @Composable
 fun decisionText(decision: String): String = stringResource(
@@ -154,6 +175,33 @@ fun rememberTextInput(label: String, onResult: (String) -> Unit): () -> Unit {
     }
 }
 
+/** How long ago, as short as the locale allows ("5m", "3h", "2d"); null for less than a minute, which is not worth the room. */
+@Composable
+fun shortAge(instant: java.time.Instant, now: java.time.Instant): String? {
+    val minutes = java.time.Duration.between(instant, now).toMinutes()
+    if (minutes < 1) return null
+    val (amount, unit) = when {
+        minutes < 60 -> minutes to android.icu.util.MeasureUnit.MINUTE
+        minutes < 24 * 60 -> minutes / 60 to android.icu.util.MeasureUnit.HOUR
+        else -> minutes / (24 * 60) to android.icu.util.MeasureUnit.DAY
+    }
+    return android.icu.text.MeasureFormat.getInstance(currentLocale(), android.icu.text.MeasureFormat.FormatWidth.NARROW)
+        .format(android.icu.util.Measure(amount, unit))
+}
+
+/** A tap on the wrist when an action lands or fails, so the result is felt without looking. */
+@Composable
+fun FeedbackHaptics(feedback: Feedback?) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.LaunchedEffect(feedback) {
+        when (feedback) {
+            is Feedback.Done -> view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+            is Feedback.Failed -> view.performHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
+            else -> Unit
+        }
+    }
+}
+
 /** The UI locale, read so Compose recomposes when it changes. */
 @Composable
 fun currentLocale(): java.util.Locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
@@ -208,7 +256,7 @@ fun WearTheme(content: @Composable () -> Unit) {
         bodySmall = base.bodySmall.scaled(),
         bodyExtraSmall = base.bodyExtraSmall.scaled(),
     )
-    androidx.wear.compose.material3.MaterialTheme(typography = typography) {
+    androidx.wear.compose.material3.MaterialTheme(colorScheme = WatchColors, typography = typography) {
         androidx.compose.runtime.CompositionLocalProvider(LocalMessageSize provides size, content = content)
     }
 }

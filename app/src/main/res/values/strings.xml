@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="tile_label">Agents</string>
     <string name="complication_label">Agents waiting</string>
 
@@ -29,6 +29,7 @@
     <string name="new_task">New thread</string>
     <string name="servers">Servers</string>
     <string name="no_threads">Nothing needs you right now.</string>
+    <string name="all_quiet">All quiet</string>
     <string name="waiting_for_data">Loading threads…</string>
 
     <!-- Connection -->
@@ -129,7 +130,7 @@
     <string name="tile_no_data">Open the app to connect</string>
     <string name="tile_updated" translatable="false">%1$s</string>
     <string name="just_now">Just now</string>
-    <string name="pair_from_phone">Easier: open Wear Code on your phone and scan the pairing QR.</string>
+    <string name="pair_from_phone">Easier: open T3 Watch on your phone and scan the pairing QR.</string>
     <string name="settings">Settings</string>
     <string name="section_needs">Needs you</string>
     <string name="section_working">Working</string>
@@ -243,7 +244,7 @@
         <item quantity="other">%1$d active</item>
     </plurals>
     <string name="on_machine">on %1$s</string>
-    <string name="pair_more_machines">Pair more machines with the watch (Wear Code on the phone) to run threads on them.</string>
+    <string name="pair_more_machines">Pair more machines with the watch (T3 Watch on the phone) to run threads on them.</string>
     <string name="open_in_browser">Open in %1$s</string>
     <string name="loading_thread">Loading thread…</string>
     <string name="loading_threads">Loading threads…</string>
@@ -251,4 +252,26 @@
     <string name="loading_voice">Checking voice…</string>
     <string name="loading_projects">Loading projects…</string>
     <string name="loading_subagents">Loading subagents…</string>
+
+    <!-- Alerts, unread results and pictures -->
+    <string name="alerts">Alerts</string>
+    <string name="alerts_setting">Alerts on the watch</string>
+    <string name="alerts_all">Everything</string>
+    <string name="alerts_needed">Only when I\'m needed</string>
+    <string name="alerts_off">Off</string>
+    <string name="alerts_allow">Tap to allow alerts</string>
+    <string name="alerts_finished">Finished</string>
+    <string name="alert_answer">Answer</string>
+    <string name="section_unread">New</string>
+    <string name="unread">New</string>
+    <string name="read_all">Read all</string>
+    <string name="confirm_stop">Stop the agent?</string>
+    <string name="picture">Picture</string>
+    <string name="video">Video</string>
+    <string name="loading_picture">Loading picture…</string>
+    <string name="picture_load">Tap to load (%1$s)</string>
+    <string name="picture_failed">This picture could not be loaded.</string>
+    <string name="picture_no_access">Pair again to see it</string>
+    <string name="picture_no_access_hint">The watch may not open files on your computer yet. Create a new pairing link in T3 Code and pair again.</string>
+    <string name="video_on_phone">Videos play on the phone.</string>
 </resources>

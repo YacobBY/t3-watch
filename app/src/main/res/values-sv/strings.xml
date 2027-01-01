@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="tile_label">Agenter</string>
     <string name="complication_label">Agenter som väntar</string>
     <string name="welcome_title">Anslut en server</string>
@@ -25,6 +25,7 @@
     <string name="new_task">Ny tråd</string>
     <string name="servers">Servrar</string>
     <string name="no_threads">Inget behöver dig just nu.</string>
+    <string name="all_quiet">Allt lugnt</string>
     <string name="waiting_for_data">Läser in trådar…</string>
     <string name="conn_live">Live</string>
     <string name="conn_connecting">Ansluter…</string>
@@ -104,7 +105,7 @@
     <string name="tile_working">arbetar</string>
     <string name="tile_no_data">Öppna appen för att ansluta</string>
     <string name="just_now">Nyss</string>
-    <string name="pair_from_phone">Enklare: öppna Wear Code på telefonen och skanna parkopplings-QR-koden.</string>
+    <string name="pair_from_phone">Enklare: öppna T3 Watch på telefonen och skanna parkopplings-QR-koden.</string>
     <string name="settings">Inställningar</string>
     <string name="section_needs">Behöver dig</string>
     <string name="section_working">Arbetar</string>
@@ -218,7 +219,7 @@
         <item quantity="other">%1$d aktiva</item>
     </plurals>
     <string name="on_machine">på %1$s</string>
-    <string name="pair_more_machines">Parkoppla fler datorer med klockan (Wear Code på telefonen) för att köra trådar på dem.</string>
+    <string name="pair_more_machines">Parkoppla fler datorer med klockan (T3 Watch på telefonen) för att köra trådar på dem.</string>
     <string name="open_in_browser">Öppna i %1$s</string>
     <string name="loading_thread">Läser in tråd…</string>
     <string name="loading_threads">Läser in trådar…</string>
@@ -226,4 +227,26 @@
     <string name="loading_voice">Kontrollerar röst…</string>
     <string name="loading_projects">Läser in projekt…</string>
     <string name="loading_subagents">Läser in underagenter…</string>
+
+    <!-- Alerts, unread results and pictures -->
+    <string name="alerts">Aviseringar</string>
+    <string name="alerts_setting">Aviseringar på klockan</string>
+    <string name="alerts_all">Alla</string>
+    <string name="alerts_needed">Bara när jag behövs</string>
+    <string name="alerts_off">Av</string>
+    <string name="alerts_allow">Tryck för att tillåta</string>
+    <string name="alerts_finished">Klara</string>
+    <string name="alert_answer">Svara</string>
+    <string name="section_unread">Nytt</string>
+    <string name="unread">Nytt</string>
+    <string name="read_all">Läs allt</string>
+    <string name="confirm_stop">Stoppa agenten?</string>
+    <string name="picture">Bild</string>
+    <string name="video">Video</string>
+    <string name="loading_picture">Laddar bild…</string>
+    <string name="picture_load">Tryck för att ladda (%1$s)</string>
+    <string name="picture_failed">Bilden kunde inte laddas.</string>
+    <string name="picture_no_access">Parkoppla igen för att se den</string>
+    <string name="picture_no_access_hint">Klockan får inte öppna filer på datorn ännu. Skapa en ny parkopplingslänk i T3 Code och parkoppla igen.</string>
+    <string name="video_on_phone">Videor spelas upp på telefonen.</string>
 </resources>

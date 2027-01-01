@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="tile_label">智能体</string>
     <string name="complication_label">等待中的智能体</string>
     <string name="welcome_title">连接服务器</string>
@@ -25,6 +25,7 @@
     <string name="new_task">新建会话</string>
     <string name="servers">服务器</string>
     <string name="no_threads">目前没有需要你处理的事项。</string>
+    <string name="all_quiet">一切正常</string>
     <string name="waiting_for_data">正在加载线程…</string>
     <string name="conn_live">在线</string>
     <string name="conn_connecting">正在连接…</string>
@@ -104,7 +105,7 @@
     <string name="tile_working">工作中</string>
     <string name="tile_no_data">打开应用以连接</string>
     <string name="just_now">刚刚</string>
-    <string name="pair_from_phone">更简单：在手机上打开 Wear Code 并扫描配对 QR 码。</string>
+    <string name="pair_from_phone">更简单：在手机上打开 T3 Watch 并扫描配对 QR 码。</string>
     <string name="settings">设置</string>
     <string name="section_needs">需要你</string>
     <string name="section_working">工作中</string>
@@ -216,7 +217,7 @@
         <item quantity="other">%1$d 个运行中</item>
     </plurals>
     <string name="on_machine">在 %1$s</string>
-    <string name="pair_more_machines">将更多机器与手表配对（手机上的 Wear Code），即可在其上运行会话。</string>
+    <string name="pair_more_machines">将更多机器与手表配对（手机上的 T3 Watch），即可在其上运行会话。</string>
     <string name="open_in_browser">在 %1$s 中打开</string>
     <string name="loading_thread">正在加载会话…</string>
     <string name="loading_threads">正在加载会话列表…</string>
@@ -224,4 +225,26 @@
     <string name="loading_voice">正在检查语音…</string>
     <string name="loading_projects">正在加载项目…</string>
     <string name="loading_subagents">正在加载子代理…</string>
+
+    <!-- Alerts, unread results and pictures -->
+    <string name="alerts">提醒</string>
+    <string name="alerts_setting">手表提醒</string>
+    <string name="alerts_all">全部</string>
+    <string name="alerts_needed">仅在需要我时</string>
+    <string name="alerts_off">关闭</string>
+    <string name="alerts_allow">点按以允许</string>
+    <string name="alerts_finished">已完成</string>
+    <string name="alert_answer">回答</string>
+    <string name="section_unread">新结果</string>
+    <string name="unread">新</string>
+    <string name="read_all">阅读全文</string>
+    <string name="confirm_stop">停止代理？</string>
+    <string name="picture">图片</string>
+    <string name="video">视频</string>
+    <string name="loading_picture">正在加载图片…</string>
+    <string name="picture_load">点按加载 (%1$s)</string>
+    <string name="picture_failed">无法加载图片。</string>
+    <string name="picture_no_access">重新配对后可查看</string>
+    <string name="picture_no_access_hint">手表还不能打开电脑上的文件。请在 T3 Code 中创建新的配对链接并重新配对。</string>
+    <string name="video_on_phone">视频在手机上播放。</string>
 </resources>

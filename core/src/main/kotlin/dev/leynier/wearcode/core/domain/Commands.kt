@@ -132,6 +132,15 @@ object Commands {
         put("reason", "user")
     }
 
+    /** The thread was read up to [visitedAt]; [opened] when the user just opened it. */
+    fun visit(threadId: String, visitedAt: String, opened: Boolean, commandId: String = newId()) = buildJsonObject {
+        put("type", "thread.visit")
+        put("commandId", commandId)
+        put("threadId", threadId)
+        put("visitedAt", visitedAt)
+        if (opened) put("opened", true)
+    }
+
     fun pin(threadId: String, commandId: String = newId()) = simple("thread.pin", threadId, commandId)
     fun unpin(threadId: String, commandId: String = newId()) = simple("thread.unpin", threadId, commandId)
     fun delete(threadId: String, commandId: String = newId()) = simple("thread.delete", threadId, commandId)

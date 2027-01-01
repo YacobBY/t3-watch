@@ -18,13 +18,13 @@ data class Summary(
 
         fun of(perEnvironment: List<Pair<String, List<ThreadItem>>>, nowMs: Long, online: Int, total: Int): Summary {
             val all = perEnvironment.flatMap { (env, items) -> items.map { env to it } }
-            val top = all.filter { it.second.status.needsAttention || it.second.status == ThreadStatus.Working }
+            val top = all.filter { it.second.status.needsAttention || ThreadList.isWorking(it.second) }
                 .sortedWith(compareBy<Pair<String, ThreadItem>> { it.second.status }.thenByDescending { it.second.row.updatedAt })
                 .take(4)
                 .map { (env, item) -> SummaryThread(env, item.id, item.row.title, item.status.name) }
             return Summary(
                 needsUser = all.count { it.second.status.needsUser },
-                working = all.count { it.second.status == ThreadStatus.Working || it.second.status == ThreadStatus.BlockedOnThread },
+                working = all.count { ThreadList.isWorking(it.second) },
                 top = top,
                 updatedAtEpochMs = nowMs,
                 environmentsOnline = online,

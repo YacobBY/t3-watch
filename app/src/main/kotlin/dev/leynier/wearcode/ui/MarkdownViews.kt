@@ -123,6 +123,7 @@ fun MarkdownBlockView(block: MarkdownBlock, modifier: Modifier = Modifier) {
             style = small,
             modifier = modifier.fillMaxWidth(),
         )
+        is MarkdownBlock.Picture -> PictureView(block.label, block.source, block.video, modifier.padding(vertical = 2.dp))
         MarkdownBlock.Rule -> Box(modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(Muted.copy(alpha = 0.4f)))
     }
 }

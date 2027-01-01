@@ -15,13 +15,16 @@ import dev.leynier.wearcode.core.domain.ThreadStatus
 
 /** The few building blocks the tiles share, so they look like one family. */
 object TileUi {
+    /** The smallest size a finger hits for sure. */
+    private const val CHIP_HEIGHT = 48f
+
     const val ACCENT = 0xFFFFB74D.toInt()
-    const val WORKING = 0xFF81C995.toInt()
-    const val MUTED = 0xFFB0B0B0.toInt()
-    const val SURFACE = 0xFF2A2A30.toInt()
-    const val URGENT = 0xFF3D2A0E.toInt()
-    const val PRIMARY = 0xFFD0BCFF.toInt()
-    const val ON_PRIMARY = 0xFF381E72.toInt()
+    const val WORKING = 0xFF7DD3A0.toInt()
+    const val MUTED = 0xFFA9ADB6.toInt()
+    const val SURFACE = 0xFF1D1F24.toInt()
+    const val URGENT = 0xFF3A290F.toInt()
+    const val PRIMARY = 0xFFA8C7FA.toInt()
+    const val ON_PRIMARY = 0xFF071E3D.toInt()
 
     fun text(value: String, size: Float, color: Int, maxLines: Int = 1, bold: Boolean = false): LayoutElementBuilders.Text =
         LayoutElementBuilders.Text.Builder()
@@ -47,7 +50,7 @@ object TileUi {
         val urgent = isUrgent(thread)
         return LayoutElementBuilders.Box.Builder()
             .setWidth(dp(width))
-            .setHeight(dp(34f))
+            .setHeight(dp(CHIP_HEIGHT))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setModifiers(
                 ModifiersBuilders.Modifiers.Builder()
@@ -55,13 +58,13 @@ object TileUi {
                     .setBackground(
                         ModifiersBuilders.Background.Builder()
                             .setColor(argb(if (urgent) URGENT else SURFACE))
-                            .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(17f)).build())
+                            .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(CHIP_HEIGHT / 2)).build())
                             .build(),
                     )
-                    .setPadding(ModifiersBuilders.Padding.Builder().setStart(dp(10f)).setEnd(dp(10f)).build())
+                    .setPadding(ModifiersBuilders.Padding.Builder().setStart(dp(14f)).setEnd(dp(14f)).build())
                     .build(),
             )
-            .addContent(text(thread.title.ifBlank { "—" }, 13f, if (urgent) ACCENT else 0xFFFFFFFF.toInt()))
+            .addContent(text(thread.title.ifBlank { "—" }, 14f, if (urgent) ACCENT else 0xFFFFFFFF.toInt(), maxLines = 2))
             .build()
     }
 

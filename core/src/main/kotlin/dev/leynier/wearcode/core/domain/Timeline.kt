@@ -16,8 +16,21 @@ enum class ActivityKind { Command, FileChange, Search, Web, Todo, Plan, Tool }
 sealed interface TimelineEntry {
     val id: String
 
-    data class UserMessage(override val id: String, val text: String) : TimelineEntry
-    data class AgentMessage(override val id: String, val text: String, val streaming: Boolean) : TimelineEntry
+    /** [pictures] are the attached images, [files] the names of anything else attached. */
+    data class UserMessage(
+        override val id: String,
+        val text: String,
+        val pictures: List<MediaSource> = emptyList(),
+        val files: List<String> = emptyList(),
+    ) : TimelineEntry
+
+    data class AgentMessage(
+        override val id: String,
+        val text: String,
+        val streaming: Boolean,
+        val pictures: List<MediaSource> = emptyList(),
+        val files: List<String> = emptyList(),
+    ) : TimelineEntry
     data class Activity(
         override val id: String,
         val kind: ActivityKind,
@@ -124,9 +137,16 @@ object Timeline {
         val failed = item.str("status") == "failed"
         val title = item.str("title")?.takeIf { it.isNotBlank() }
         return when (item.str("type")) {
-            "user_message" -> item.str("text")?.takeIf { it.isNotBlank() }?.let { TimelineEntry.UserMessage(id, it) }
-            "assistant_message" -> item.str("text")?.takeIf { it.isNotBlank() }?.let {
-                TimelineEntry.AgentMessage(id, it, item.bool("streaming") == true)
+            "user_message", "assistant_message" -> {
+                val text = item.str("text").orEmpty().trim()
+                val attachments = item.arr("attachments")?.objects().orEmpty()
+                val pictures = attachments.filter { it.str("type") == "image" }.mapNotNull { it.str("id") }.map(MediaSource::Attachment)
+                val files = attachments.filter { it.str("type") != "image" }.mapNotNull { it.str("name") }
+                when {
+                    text.isEmpty() && pictures.isEmpty() && files.isEmpty() -> null
+                    item.str("type") == "user_message" -> TimelineEntry.UserMessage(id, text, pictures, files)
+                    else -> TimelineEntry.AgentMessage(id, text, item.bool("streaming") == true, pictures, files)
+                }
             }
             "command_execution" -> {
                 val command = item.str("input")?.let(::commandSummary)?.takeIf { it.isNotEmpty() } ?: title ?: return null

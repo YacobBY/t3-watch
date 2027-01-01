@@ -16,6 +16,7 @@ import dev.leynier.wearcode.core.domain.Handoff
 import dev.leynier.wearcode.core.domain.Steering
 import dev.leynier.wearcode.core.domain.Subagents
 import dev.leynier.wearcode.core.domain.HistoryPage
+import dev.leynier.wearcode.core.domain.MediaSource
 import dev.leynier.wearcode.core.domain.ModelChoice
 import dev.leynier.wearcode.core.domain.TimelineEntry
 import dev.leynier.wearcode.core.objects
@@ -73,6 +74,9 @@ data class EnvironmentState(
     /** The address the live connection uses. */
     val routeUrl: String? = null,
 )
+
+/** [revision] changes when the file behind [url] does; null when it cannot change or nobody knows. */
+data class MediaLink(val url: String, val revision: String?)
 
 class NotConnectedException : Exception("Not connected")
 
@@ -140,6 +144,8 @@ class EnvironmentClient(
 
     fun start() {
         if (isRunning) return
+        // At once, so nobody waiting for a result mistakes the last attempt's for this one's.
+        _state.update { it.copy(status = ConnectionStatus.Connecting) }
         loop = scope.launch { runLoop() }
     }
 
@@ -151,15 +157,20 @@ class EnvironmentClient(
         _state.update { it.copy(status = ConnectionStatus.Stopped) }
     }
 
-    /** Connects if needed and waits for a synchronized shell; used by the background refresh. */
-    suspend fun refreshOnce(timeoutMs: Long = 25_000): Boolean {
-        val wasRunning = isRunning
+    /** Connects if needed and waits for a synchronized shell; false when the server does not let us in in time. */
+    suspend fun awaitLive(timeoutMs: Long = 25_000): Boolean {
         start()
-        val ok = withTimeoutOrNull(timeoutMs) {
+        return withTimeoutOrNull(timeoutMs) {
             state.first { it.status == ConnectionStatus.Live || it.status == ConnectionStatus.AuthExpired || it.status == ConnectionStatus.Incompatible }
         }?.status == ConnectionStatus.Live
-        if (!wasRunning) stop()
-        return ok
+    }
+
+    /** Where to download a picture from, for about an hour: the link is signed and needs no other credentials. */
+    suspend fun mediaLink(threadId: String, source: MediaSource): MediaLink {
+        val resource = source.resource(threadId) ?: return MediaLink((source as MediaSource.Web).url, null)
+        val result = currentRpc().call("assets.createUrl", buildJsonObject { put("resource", resource) }) as? JsonObject
+        val path = result?.str("relativeUrl")?.takeIf { it.startsWith("/api/assets/") } ?: throw IllegalStateException("Server returned no link")
+        return MediaLink(activeUrl + path, result.str("fileRevision"))
     }
 
     suspend fun dispatch(command: JsonObject): JsonElement = currentRpc().call(Commands.DISPATCH, command)

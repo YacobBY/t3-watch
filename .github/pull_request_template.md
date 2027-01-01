@@ -4,7 +4,7 @@
 
 ## How I verified it
 
-- [ ] `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug`
+- [ ] `./gradlew :core:test :app:testDebugUnitTest :mobile:testDebugUnitTest :app:lintDebug :mobile:lintDebug`
 - [ ] Tried on a watch or emulator (screenshots or a short recording for UI changes)
 
 ## Notes

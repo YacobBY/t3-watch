@@ -1,6 +1,6 @@
-# Contributing to Wear Code
+# Contributing to T3 Watch
 
-Thanks for your interest! Wear Code is a personal, unofficial project that fills a gap until T3 Code has an official Wear OS app, so the bar is "useful on a real wrist, simple to maintain".
+Thanks for your interest! T3 Watch is a personal, unofficial project, so the bar is "useful on a real wrist, simple to maintain".
 
 ## Before you start
 
@@ -14,7 +14,7 @@ Thanks for your interest! Wear Code is a personal, unofficial project that fills
 2. Run the checks:
 
    ```sh
-   ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug
+   ./gradlew :core:test :app:testDebugUnitTest :mobile:testDebugUnitTest :app:lintDebug :mobile:lintDebug
    ```
 
 3. Try your change on a Wear OS emulator or watch with the debug variant (`./gradlew :app:assembleDebug`), paired to a T3 Code dev server using its free Replay provider.

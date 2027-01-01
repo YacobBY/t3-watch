@@ -1,3 +1,5 @@
+> These are the design notes of [Wear Code](https://github.com/leynier/wear-code), the project T3 Watch is based on. T3 Watch differs from them in places: it posts its own alerts with buttons, shows pictures, and installs and updates from the phone.
+
 # Wear Code: design notes
 
 Wear Code is an unofficial Wear OS client, written in Kotlin with Compose for Wear OS, that connects directly to an unmodified T3 Code server to see which agents need attention and unblock them from the watch.

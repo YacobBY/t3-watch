@@ -24,9 +24,12 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 const val ORCHESTRATION_PROTOCOL_VERSION = 2
-const val CLIENT_LABEL = "Wear Code"
-/** `relay:read` lets the watch learn the T3 Connect address; the server drops scopes a link does not grant. */
-val WATCH_SCOPES = listOf("orchestration:read", "orchestration:operate", "relay:read")
+const val CLIENT_LABEL = "T3 Watch"
+/**
+ * `relay:read` lets the watch learn the T3 Connect address, and `filesystem:read` opens the pictures agents
+ * put in their answers, which are files on the computer. The server drops scopes a link does not grant.
+ */
+val WATCH_SCOPES = listOf("orchestration:read", "orchestration:operate", "relay:read", "filesystem:read")
 
 data class EnvironmentDescriptor(
     val environmentId: String,

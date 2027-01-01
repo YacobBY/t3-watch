@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AtomicFile
 import dev.leynier.wearcode.core.T3Json
 import dev.leynier.wearcode.core.auth.StoredSession
+import dev.leynier.wearcode.core.domain.AlertLog
 import dev.leynier.wearcode.core.domain.ShellState
 import dev.leynier.wearcode.core.domain.Summary
 import kotlinx.coroutines.Dispatchers
@@ -93,9 +94,11 @@ class SessionStore internal constructor(
  * re-sends rows a bad cache lost.
  */
 class ShellCache(private val context: Context) {
-    private fun file(environmentId: String) = AtomicFile(File(context.noBackupFilesDir, "shell-v3-${environmentId.filter { it.isLetterOrDigit() || it == '-' }}.json"))
+    private fun file(environmentId: String, version: Int = 5) =
+        AtomicFile(File(context.noBackupFilesDir, "shell-v$version-${environmentId.filter { it.isLetterOrDigit() || it == '-' }}.json"))
 
     suspend fun load(environmentId: String): ShellState? = withContext(Dispatchers.IO) {
+        for (old in 3..4) file(environmentId, old).delete()
         runCatching { T3Json.decodeFromString(ShellState.serializer(), file(environmentId).readFully().decodeToString()) }.getOrNull()
     }
 
@@ -114,6 +117,15 @@ class SummaryStore(private val context: Context) {
     fun load(): Summary = runCatching { T3Json.decodeFromString(Summary.serializer(), file.readFully().decodeToString()) }.getOrDefault(Summary.Empty)
 
     fun save(summary: Summary) = writeAtomic(file, T3Json.encodeToString(Summary.serializer(), summary).encodeToByteArray())
+}
+
+/** Which events the alerts already covered. */
+class AlertStore(private val context: Context) {
+    private val file get() = AtomicFile(File(context.noBackupFilesDir, "alerts.json"))
+
+    fun load(): AlertLog = runCatching { T3Json.decodeFromString(AlertLog.serializer(), file.readFully().decodeToString()) }.getOrDefault(AlertLog())
+
+    fun save(log: AlertLog) = writeAtomic(file, T3Json.encodeToString(AlertLog.serializer(), log).encodeToByteArray())
 }
 
 private fun writeAtomic(file: AtomicFile, bytes: ByteArray) {

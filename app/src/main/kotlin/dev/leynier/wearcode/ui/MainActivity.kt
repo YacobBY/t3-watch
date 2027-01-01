@@ -5,8 +5,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import dev.leynier.wearcode.alerts.AlertCenter
+import dev.leynier.wearcode.core.domain.MediaSource
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.leynier.wearcode.data.LocalNetwork
 import dev.leynier.wearcode.repository
+import dev.leynier.wearcode.update.SelfUpdate
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -32,12 +37,20 @@ class MainActivity : ComponentActivity() {
     private val localNetworkPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         // The repository retries its connections; LAN servers only become reachable once granted.
         if (granted) repository.onForeground()
+        asking.value = false
     }
+
+    /** Android shows one permission question at a time. */
+    private val asking = mutableStateOf(false)
+    private val alertPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { asking.value = false }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         deepLink.value = routesFrom(intent)
-        if (!LocalNetwork.permissionGranted(this)) localNetworkPermission.launch(LocalNetwork.PERMISSION)
+        if (!LocalNetwork.permissionGranted(this)) {
+            asking.value = true
+            localNetworkPermission.launch(LocalNetwork.PERMISSION)
+        }
         setContent {
             WearTheme {
                 AppScaffold {
@@ -49,6 +62,13 @@ class MainActivity : ComponentActivity() {
                             deepLink.value = null
                         }
                     }
+                    // Asked once, when there is a server to hear from; Settings offers it again.
+                    val servers by repository.environments.collectAsStateWithLifecycle()
+                    LaunchedEffect(servers.isNotEmpty(), asking.value) {
+                        if (servers.isEmpty() || asking.value || !AlertCenter.askFirstTime(this@MainActivity)) return@LaunchedEffect
+                        asking.value = true
+                        alertPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
                     // Links in messages open a chooser: the phone, or a browser on the watch if there is one.
                     androidx.compose.runtime.CompositionLocalProvider(LocalLinkHandler provides { url -> nav.navigate(Routes.link(url)) }) {
                         WearNavHost(nav)
@@ -56,6 +76,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Only a visible app may show the system's "update this app?" screen.
+        SelfUpdate.takeConfirmation()?.let { runCatching { startActivity(it) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -69,6 +95,10 @@ class MainActivity : ComponentActivity() {
         val thread = intent?.getStringExtra(EXTRA_THREAD)
         return when (intent?.getStringExtra(EXTRA_ROUTE)) {
             ROUTE_NEW_THREAD -> listOf(Routes.NEW_TASK)
+            ROUTE_PAIR -> intent.getStringExtra(EXTRA_PAIRING_LINK)?.let { link ->
+                PairingHandoff.link = link
+                listOf(Routes.add())
+            }
             ROUTE_VOICE_REPLY -> if (env != null && thread != null) listOf(Routes.thread(env, thread), Routes.voice(env, VoiceTarget.Reply(thread))) else null
             else -> if (env != null && thread != null) listOf(Routes.thread(env, thread)) else null
         }
@@ -78,9 +108,22 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_ENVIRONMENT = "environmentId"
         const val EXTRA_THREAD = "threadId"
         const val EXTRA_ROUTE = "route"
+        const val EXTRA_PAIRING_LINK = "pairingLink"
+        const val ROUTE_PAIR = "pair"
         const val ROUTE_NEW_THREAD = "newthread"
         const val ROUTE_VOICE_REPLY = "voice"
     }
+}
+
+/**
+ * A pairing link handed over by the installer (`adb shell am start`). It only fills in the pairing
+ * screen: any app can start this activity, so the user still checks the address and taps Pair.
+ * Kept in memory, never in the navigation state, because it carries a one-time code.
+ */
+object PairingHandoff {
+    var link: String? = null
+
+    fun take(): String? = link.also { link = null }
 }
 
 object Routes {
@@ -99,6 +142,8 @@ object Routes {
     fun models(env: String, key: String) = "models/$env/${android.net.Uri.encode(key)}"
     fun option(env: String, key: String, option: String) = "option/$env/${android.net.Uri.encode(key)}/${android.net.Uri.encode(option)}"
     fun link(url: String) = "link/${android.net.Uri.encode(url)}"
+    fun picture(env: String, thread: String, source: MediaSource, label: String) =
+        "picture/$env/$thread/${android.net.Uri.encode(source.encode())}?label=${android.net.Uri.encode(label)}"
     fun agents(env: String, thread: String) = "agents/$env/$thread"
     fun customSnooze(env: String, thread: String) = "customsnooze/$env/$thread"
     fun voice(env: String, target: VoiceTarget) = "voice/$env/${android.net.Uri.encode(target.encode())}"
@@ -141,6 +186,13 @@ private fun WearNavHost(nav: NavHostController) {
             VoiceScreen(nav, it.arguments!!.getString("env")!!, VoiceTarget.decode(it.arguments!!.getString("target")!!))
         }
         composable("link/{url}", arguments = listOf(navArgument("url") { type = NavType.StringType })) { LinkScreen(nav, it.arguments!!.getString("url")!!) }
+        composable(
+            "picture/{env}/{thread}/{source}?label={label}",
+            arguments = envThread + navArgument("source") { type = NavType.StringType } + navArgument("label") { type = NavType.StringType; defaultValue = "" },
+        ) {
+            val source = MediaSource.decode(it.arguments!!.getString("source")!!) ?: return@composable
+            PictureScreen(nav, it.arguments!!.getString("env")!!, it.arguments!!.getString("thread")!!, source, it.arguments!!.getString("label").orEmpty())
+        }
         composable("agents/{env}/{thread}", arguments = envThread) { SubagentsScreen(nav, it.arguments!!.getString("env")!!, it.arguments!!.getString("thread")!!) }
         composable("customsnooze/{env}/{thread}", arguments = envThread) { CustomSnoozeScreen(nav, it.arguments!!.getString("env")!!, it.arguments!!.getString("thread")!!) }
         composable("confirm/{env}/{project}", arguments = listOf(navArgument("env") { type = NavType.StringType }, navArgument("project") { type = NavType.StringType })) {

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="watch_title">ウォッチ</string>
     <string name="watch_searching">ウォッチを探しています…</string>
     <string name="watch_none">このスマホに接続されたウォッチはありません。</string>
-    <string name="watch_no_app">ウォッチ (%1$s) に Wear Code をインストールしてください。</string>
+    <string name="watch_no_app">ウォッチ (%1$s) に T3 Watch をインストールしてください。</string>
     <string name="watch_far">近くにありません</string>
     <string name="refresh">更新</string>
     <string name="scan_qr">ペアリング用 QR をスキャン</string>
@@ -15,12 +15,12 @@
     <string name="paste">貼り付け</string>
     <string name="send_to_watch">ウォッチに送信</string>
     <string name="sending">ウォッチでペアリング中…</string>
-    <string name="error_no_watch">Wear Code が入ったウォッチが見つかりません。</string>
+    <string name="error_no_watch">T3 Watch が入ったウォッチが見つかりません。</string>
     <string name="error_address">アドレスが無効か、別のサーバーのものです。</string>
     <string name="error_missing_code">ペアリングコードを入力するか、ペアリングリンク全体を使用してください。</string>
     <string name="error_code">コードが期限切れ、使用済み、または誤っています。新しいコードを作成してください。</string>
     <string name="error_scope">このペアリングリンクではスレッドの閲覧と操作ができません。</string>
-    <string name="error_incompatible">サーバーには別のバージョンの Wear Code が必要です。</string>
+    <string name="error_incompatible">サーバーには別のバージョンの T3 Watch が必要です。</string>
     <string name="error_network">ウォッチがサーバーに接続できませんでした。</string>
     <string name="error_approval">先にホストでこのデバイスを承認してください。</string>
     <string name="error_no_answer">ウォッチから応答がありません。近くに置いてもう一度お試しください。</string>
@@ -38,12 +38,12 @@
     <string name="hide_manual">手動入力を隠す</string>
     <string name="sending_hint">ウォッチがサーバーでコードを認証しています。</string>
     <string name="paired_title">%1$s とペアリングしました</string>
-    <string name="paired_hint">ウォッチで Wear Code を開いてください。</string>
+    <string name="paired_hint">ウォッチで T3 Watch を開いてください。</string>
     <string name="retry">再スキャン</string>
     <string name="security_note">コードはウォッチ自身が認証します。セッションがこのスマホを経由することはありません。</string>
     <string name="scanner_hint">T3 Code のペアリング用 QR にカメラを向けてください</string>
     <string name="cancel">キャンセル</string>
     <string name="error_camera">スキャンにはカメラの権限が必要です。リンクを貼り付けることもできます。</string>
     <string name="error_scanner">スキャナーを起動できませんでした (%1$s)。代わりにリンクを貼り付けてください。</string>
-    <string name="error_local_network">ウォッチで Wear Code を開き、ローカルネットワーク上のデバイスへのアクセスを許可してから、もう一度スキャンしてください。</string>
+    <string name="error_local_network">ウォッチで T3 Watch を開き、ローカルネットワーク上のデバイスへのアクセスを許可してから、もう一度スキャンしてください。</string>
 </resources>

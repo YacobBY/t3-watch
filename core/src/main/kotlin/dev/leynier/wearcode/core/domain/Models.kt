@@ -1,13 +1,16 @@
 package dev.leynier.wearcode.core.domain
 
+import dev.leynier.wearcode.core.arr
 import dev.leynier.wearcode.core.bool
 import dev.leynier.wearcode.core.int
 import dev.leynier.wearcode.core.obj
+import dev.leynier.wearcode.core.objects
 import dev.leynier.wearcode.core.str
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import java.time.Instant
 
 @Serializable
 data class PendingRequestSummary(val id: String, val kind: String, val createdAt: String?) {
@@ -60,10 +63,34 @@ data class ThreadRow(
     /** A title regeneration the server is running (`titleRegeneration`). */
     val titleRegenerating: Boolean = false,
     val branch: String? = null,
+    /** The run ended, but the agent waits on work it left running and continues when that ends. */
+    val heldByBackgroundWork: Boolean = false,
+    /** The agent waits on work only the user can finish, such as a sign-in. */
+    val waitsOnUserAction: Boolean = false,
+    /** When it last asked for that. */
+    val userActionAt: String? = null,
+    /** When someone last had the thread open; null when nobody did. */
+    val lastVisitedAt: String? = null,
+    /** When the last answer worth reading came in. */
+    val resultTime: String? = null,
 ) {
+    val resultAt: Instant? get() = Snooze.parse(resultTime).takeUnless { status == "interrupted" || status == "cancelled" }
+    /** `hasUnseenCompletion` in client-runtime/state/threadStatus.ts: an answer came in after the last visit. */
+    val hasUnseenResult: Boolean get() {
+        val visited = Snooze.parse(lastVisitedAt) ?: return false
+        return resultAt?.isAfter(visited) == true
+    }
     /** The "Settled" shelf in T3 Code: settled by the user or auto-settled by the server. */
     val isSettled: Boolean get() = settledOverride == "settled"
-    val runtimeStatus: String get() = activityRunStatus ?: status
+    /**
+     * `shellRuntime` in client-runtime/state/models.ts. Null when nothing ever ran here: the server sends
+     * such a thread (one imported from an older T3 Code, say) as "idle", which otherwise means waiting.
+     */
+    val runtimeStatus: String? get() = when {
+        heldByBackgroundWork -> "idle"
+        latestRunId == null && activityRunStatus == null -> null
+        else -> activityRunStatus ?: status
+    }
     val isSubagent: Boolean get() = relationshipToParent == "subagent"
     /** `isListedThreadLineage` in contracts: subagents, side chats and workflow steps live inside another view. */
     val isListed: Boolean get() = !isSubagent && !sideChat && !workflowStep
@@ -79,6 +106,7 @@ data class ThreadRow(
             val latest = json.obj("latestVisibleMessage")?.let {
                 LatestMessage(it.str("role") ?: "assistant", it.str("text").orEmpty(), it.str("updatedAt"))
             }
+            val tasks = json.arr("pendingBackgroundTasks")?.objects().orEmpty()
             return ThreadRow(
                 id = id,
                 projectId = json.str("projectId").orEmpty(),
@@ -114,7 +142,25 @@ data class ThreadRow(
                 latestRunId = json.str("latestRunId"),
                 titleRegenerating = json.obj("titleRegeneration") != null,
                 branch = json.str("branch"),
+                heldByBackgroundWork = tasks.any(::holdsCompletion) && json.str("status") != "failed" && !hasUnseenPermissionDenial(json),
+                waitsOnUserAction = tasks.any { it.bool("needsUserAction") == true },
+                userActionAt = tasks.filter { it.bool("needsUserAction") == true }.mapNotNull { it.str("needsUserActionAt") }.maxOrNull(),
+                lastVisitedAt = json.str("lastVisitedAt"),
+                // A scheduled check that said nothing is no result; the one before it may be.
+                resultTime = json.str(if (json.bool("latestRunQuiet") == true) "lastResultAt" else "latestRunCompletedAt"),
             )
+        }
+
+        /** `backgroundWorkHoldsCompletion`: a command or monitor may be a dev server, so it counts only when awaited. */
+        private fun holdsCompletion(task: JsonObject): Boolean =
+            task.bool("awaited") == true || task.str("kind") !in setOf("command", "monitor")
+
+        /** The last run ended on tool calls the provider blocked, and the user has not opened the thread since. */
+        private fun hasUnseenPermissionDenial(json: JsonObject): Boolean {
+            if (json.bool("latestRunPermissionDenied") != true) return false
+            val endedAt = Snooze.parse(json.str("latestRunCompletedAt")) ?: return true
+            val visitedAt = Snooze.parse(json.str("lastVisitedAt")) ?: return true
+            return visitedAt.isBefore(endedAt)
         }
     }
 }

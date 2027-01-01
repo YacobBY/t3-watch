@@ -1,6 +1,14 @@
 package dev.leynier.wearcode.ui
 
 import android.content.Context
+import dev.leynier.wearcode.alerts.AlertCenter
+import dev.leynier.wearcode.core.domain.Markdown
+import dev.leynier.wearcode.core.domain.MarkdownBlock
+import dev.leynier.wearcode.core.domain.Media
+import dev.leynier.wearcode.core.domain.MediaSource
+import dev.leynier.wearcode.core.domain.Visits
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.clickable
 import androidx.wear.compose.material3.CompactButton
 import androidx.compose.foundation.layout.Box
@@ -26,6 +34,7 @@ import dev.leynier.wearcode.core.domain.TimelineBlock
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.wear.compose.material3.EdgeButton
 import dev.leynier.wearcode.core.domain.ActivityKind
@@ -58,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -175,6 +185,7 @@ fun ThreadScreen(nav: NavHostController, environmentId: String, threadId: String
     val runner = remember(environmentId) { ActionRunner(context, scope, environmentId) { feedback = it } }
 
     if (env == null || item == null) return LoadingScreen(stringResource(R.string.loading_thread))
+    FeedbackHaptics(feedback)
 
     // One bounded snapshot feeds both the request cards and the conversation; it is re-read when
     // the shell row changes, at most every few seconds, instead of keeping a thread stream open.
@@ -203,10 +214,32 @@ fun ThreadScreen(nav: NavHostController, environmentId: String, threadId: String
         }
     }
 
+    // Opening a thread here marks it as read everywhere, and so does an answer that lands while it is on screen.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var announced by remember { mutableStateOf(false) }
+    LaunchedEffect(threadId, live, snapshot != null) {
+        if (!live || snapshot == null) return@LaunchedEffect
+        AlertCenter.cancel(context, environmentId, threadId)
+        lifecycle.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            snapshotFlow { latestItem.row }.distinctUntilChangedBy { it.updatedAt }.collect { row ->
+                val readUntil = Visits.due(row, opening = !announced) ?: return@collect
+                // Worth one try: the next visit covers this one too.
+                runCatching { context.repository.client(environmentId)?.dispatch(Commands.visit(threadId, readUntil, opened = !announced)) }
+                    .onSuccess { announced = true }
+            }
+        }
+    }
+
+    val machines = context.repository.environments.collectAsStateWithLifecycle().value.size
     val requestIds = item.requests.map { it.second.id }
     val requests = snapshot?.requests?.filter { it.requestId in requestIds }
+    // A request opens with its main button where the thread row was just tapped, so the second tap of
+    // an accidental double tap must not approve a command.
+    val requestsShownAt = remember(requestIds, requests != null) { android.os.SystemClock.uptimeMillis() }
+    val acceptsTaps = { android.os.SystemClock.uptimeMillis() - requestsShownAt > ACCIDENTAL_TAP_MS }
     var actionFeedback by remember { mutableStateOf<Feedback?>(null) }
     val actionRunner = remember(environmentId) { ActionRunner(context, scope, environmentId) { actionFeedback = it } }
+    FeedbackHaptics(actionFeedback)
     val expandedTools = remember { mutableStateListOf<String>() }
     val showAllTools = remember { DisplayPrefs.showAllToolCalls(context) }
     val questionProgress = remember { mutableMapOf<String, QuestionProgress>() }
@@ -216,9 +249,11 @@ fun ThreadScreen(nav: NavHostController, environmentId: String, threadId: String
     val working = ThreadList.isWorking(item)
 
     val sent = stringResource(R.string.sent)
-    val archivedText = stringResource(R.string.archived)
-    val openedText = stringResource(R.string.opened_on_phone)
-    val phoneUnavailable = stringResource(R.string.phone_unavailable)
+    var stopping by remember { mutableStateOf(false) }
+    // The server's transcription when it has one, else the watch's own dictation or keyboard.
+    val dictate = rememberTextInput(stringResource(R.string.reply)) { text -> actionRunner.run(sent) { sendReply(it, threadId, text) } }
+    val serverVoice = rememberServerVoice(environmentId)
+    val speak: () -> Unit = { if (serverVoice) nav.navigate(Routes.voice(environmentId, VoiceTarget.Reply(threadId))) else dictate() }
 
     // Older pages come over HTTP and are kept beside the re-read window (which only ever holds the newest turns).
     var older by remember { mutableStateOf(emptyList<TimelineEntry>()) }
@@ -249,9 +284,21 @@ fun ThreadScreen(nav: NavHostController, environmentId: String, threadId: String
     val blocks = allBlocks.takeLast(shownBlocks)
     val resumable = ThreadList.resumableRunId(item)
 
-    // Read like a chat: oldest at the top, newest and the reply/stop actions at the bottom.
-    // It opens at the bottom, stays there while new entries arrive, and keeps its place when the
-    // user scrolls up; the arrow brings them back.
+    // A long answer that was there when the thread opened starts shortened, so what to do next is a flick
+    // away and not five screens down. One that arrives while the user watches is never folded up again.
+    var shortened by remember(timeline != null) {
+        val newest = (allBlocks.lastOrNull() as? TimelineBlock.Message)?.entry as? TimelineEntry.AgentMessage
+        val fold = newest != null && !working && requestIds.isEmpty() && Markdown.preview(MarkdownCache.parse(newest.text)) != null
+        mutableStateOf(if (fold) newest.id else null)
+    }
+    /** The part of an answer to show instead of all of it; null shows everything. */
+    fun excerpt(entry: TimelineEntry): List<MarkdownBlock>? =
+        (entry as? TimelineEntry.AgentMessage)?.takeIf { it.id == shortened && it.id == blocks.lastOrNull()?.key }?.let { Markdown.preview(MarkdownCache.parse(it.text)) }
+    val folded = (blocks.lastOrNull() as? TimelineBlock.Message)?.let { excerpt(it.entry) } != null
+
+    // Read like a chat: oldest at the top, newest and the reply/stop actions at the bottom. A
+    // finished thread opens where its newest answer starts, a running one at the bottom, where it
+    // stays while new entries arrive. It keeps its place when the user scrolls up; the arrow brings them back.
     val state = rememberTransformingLazyColumnState()
     var opened by remember { mutableStateOf(false) }
     var stickToBottom by remember { mutableStateOf(true) }
@@ -262,17 +309,17 @@ fun ThreadScreen(nav: NavHostController, environmentId: String, threadId: String
     val hasOlder = allBlocks.size > blocks.size || (!olderExhausted && snapshot?.hasOlder == true && (olderCursor ?: snapshot?.historyCursor) != null)
     // Rows above the first request card, mirroring the list below, so a pending approval or
     // question opens at its start (its command or question) rather than at its last buttons.
+    fun itemCount(block: TimelineBlock): Int = when (block) {
+        is TimelineBlock.Message -> (block.entry as? TimelineEntry.AgentMessage)?.let { entry ->
+            excerpt(entry)?.let { 1 + it.size } ?: (1 + MarkdownCache.parse(entry.text).size + entry.pictures.size + entry.files.size)
+        } ?: 1
+        is TimelineBlock.Tools -> 1 + if (showAllTools || block.key in expandedTools) block.entries.size else 0
+    }
+    // Title and status, then the "load earlier" pill.
+    val itemsBeforeBlocks = 2 + if (hasOlder) 1 else 0
     fun itemsBeforeRequests(): Int {
-        var n = 3 + if (hasOlder) 1 else 0
-        n += when {
-            timeline.isNullOrEmpty() -> 1
-            else -> blocks.sumOf { block ->
-                when (block) {
-                    is TimelineBlock.Message -> (block.entry as? TimelineEntry.AgentMessage)?.let { 1 + MarkdownCache.parse(it.text).size } ?: 1
-                    is TimelineBlock.Tools -> 1 + if (showAllTools || block.key in expandedTools) block.entries.size else 0
-                }
-            }
-        }
+        var n = itemsBeforeBlocks
+        n += if (timeline.isNullOrEmpty()) 1 else blocks.sumOf(::itemCount)
         n += when (val f = feedback) {
             null -> 0
             is Feedback.Done -> if (f.undo != null) 2 else 1
@@ -280,17 +327,33 @@ fun ThreadScreen(nav: NavHostController, environmentId: String, threadId: String
         }
         return n
     }
+    /** Where the newest answer starts, when it is the last thing said; null leaves the thread at its end. */
+    fun newestAnswerIndex(): Int? {
+        val index = blocks.indexOfLast { it is TimelineBlock.Message }
+        val message = (blocks.getOrNull(index) as? TimelineBlock.Message)?.entry
+        return if (message is TimelineEntry.AgentMessage) itemsBeforeBlocks + blocks.take(index).sumOf(::itemCount) else null
+    }
+    /** The list centres the item it scrolls to; here its start belongs at the top, right under the clock. */
+    suspend fun scrollToTop(index: Int) {
+        state.scrollToItem(index)
+        val item = snapshotFlow { state.layoutInfo.visibleItems.firstOrNull { it.index == index } }.first { it != null }!!
+        state.scrollBy(item.offset - TOP_INSET * state.layoutInfo.viewportSize.height)
+    }
     var anchoredToRequest by remember { mutableStateOf(false) }
-    LaunchedEffect(contentKey, timeline != null) {
+    LaunchedEffect(contentKey, timeline != null, stopping) {
         if (timeline == null && live) return@LaunchedEffect
         val pending = requests?.isNotEmpty() == true
         // The list replaces the loading screen in this same frame: wait for its first layout.
         snapshotFlow { state.layoutInfo.totalItemsCount }.first { it > 0 }
         if (pending && !anchoredToRequest && (!opened || stickToBottom)) {
-            state.scrollToItem(itemsBeforeRequests())
+            scrollToTop(itemsBeforeRequests())
             anchoredToRequest = true
             opened = true
             stickToBottom = false
+        } else if (!opened && !working && newestAnswerIndex() != null) {
+            scrollToTop(newestAnswerIndex()!!)
+            opened = true
+            stickToBottom = !state.canScrollForward
         } else if (!opened || stickToBottom) {
             val last = state.layoutInfo.totalItemsCount - 1
             // Scrolling to the last item leaves it mid-screen; the extra scroll stops at the real end.
@@ -303,171 +366,242 @@ fun ThreadScreen(nav: NavHostController, environmentId: String, threadId: String
         }
     }
 
+    var scrolledLately by remember { mutableStateOf(false) }
+    LaunchedEffect(state.isScrollInProgress) {
+        if (state.isScrollInProgress) {
+            // Opening the thread scrolls it into place too; that is not the user.
+            if (opened) scrolledLately = true
+        } else {
+            delay(1_500)
+            scrolledLately = false
+        }
+    }
+
     if (timeline == null && loadError == null && live) {
         return LoadingScreen(stringResource(if (requestIds.isNotEmpty()) R.string.loading_request else R.string.loading_thread))
     }
 
-    ScreenScaffold(scrollState = state) { padding ->
-        // The actions end the list, so they sit low on the screen and leave room for the conversation.
-        val listPadding = PaddingValues(
-            start = padding.calculateStartPadding(LayoutDirection.Ltr),
-            top = padding.calculateTopPadding(),
-            end = padding.calculateEndPadding(LayoutDirection.Ltr),
-            bottom = 14.dp,
-        )
-        Box(Modifier.fillMaxSize()) {
-            TransformingLazyColumn(state = state, contentPadding = listPadding, modifier = Modifier.fillMaxSize()) {
-                item(key = "title") { ListHeader { Text(item.row.title.ifBlank { "—" }, maxLines = 3, textAlign = TextAlign.Center) } }
-                item(key = "status") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val label = when {
-                            snoozed != null -> stringResource(R.string.snoozed_until, snoozed.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE HH:mm", currentLocale())))
-                            item.row.isSettled -> stringResource(R.string.section_settled)
-                            else -> statusText(item.status)
-                        }
-                        val color = if (snoozed != null || item.row.isSettled) Muted else statusColor(item.status)
-                        StatusDot(color)
-                        Text(label, color = color, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                // The machine (paired server) the thread runs on.
-                item(key = "machine") {
-                    Text(
-                        stringResource(R.string.on_machine, env.label),
-                        color = Muted,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                val subagents = snapshot?.subagents.orEmpty()
-                // A small pill, not a full-width button: it is a secondary control above the history.
-                if (hasOlder) item(key = "older") {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CompactButton(
-                            onClick = {
-                                if (allBlocks.size > blocks.size) shownBlocks += PAGE_BLOCKS
-                                else loadOlder()
-                            },
-                            enabled = !loadingOlder,
-                            colors = ButtonDefaults.filledTonalButtonColors(),
-                            label = { Text(stringResource(if (loadingOlder) R.string.loading_older else R.string.load_older), maxLines = 1) },
-                        )
-                    }
-                }
-                when {
-                    timeline.isNullOrEmpty() -> item.row.latestMessage?.takeIf { it.text.isNotBlank() }?.let { message ->
-                        // Offline or before the snapshot: the shell's last message is all there is.
-                        item(key = "conv-fallback") { AgentBubble(message.text, streaming = false) }
-                    } ?: item(key = "conv-empty") { Text(stringResource(R.string.no_messages), color = Muted, style = MaterialTheme.typography.bodySmall) }
-                    else -> for (block in blocks) when (block) {
-                        is TimelineBlock.Message -> messageItems(block.entry, "t-${block.key}")
-                        is TimelineBlock.Tools -> {
-                            val open = showAllTools || block.key in expandedTools
-                            item(key = "t-${block.key}") {
-                                ToolsRow(block, open) { if (block.key in expandedTools) expandedTools.remove(block.key) else expandedTools.add(block.key) }
+    val openLink = LocalLinkHandler.current
+    val openPicture = { source: MediaSource, label: String -> nav.navigate(Routes.picture(environmentId, threadId, source, label)) }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalPictureHost provides PictureHost(environmentId, threadId, live, openPicture),
+        // A link to a picture on the computer opens it here; no browser could.
+        LocalLinkHandler provides { url ->
+            val picture = Media.source(url, embedded = false)?.takeIf { it is MediaSource.HostFile }
+            if (picture != null) openPicture(picture, "") else openLink?.invoke(url)
+        },
+    ) {
+        ScreenScaffold(scrollState = state) { padding ->
+            // The actions end the list, so they sit low on the screen and leave room for the conversation.
+            val listPadding = PaddingValues(
+                start = padding.calculateStartPadding(LayoutDirection.Ltr),
+                top = padding.calculateTopPadding(),
+                end = padding.calculateEndPadding(LayoutDirection.Ltr),
+                bottom = 14.dp,
+            )
+            Box(Modifier.fillMaxSize()) {
+                TransformingLazyColumn(state = state, contentPadding = listPadding, modifier = Modifier.fillMaxSize()) {
+                    item(key = "title") { ListHeader { Text(item.row.title.ifBlank { "—" }, maxLines = 3, textAlign = TextAlign.Center) } }
+                    item(key = "status") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val label = when {
+                                snoozed != null -> stringResource(R.string.snoozed_until, snoozed.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE HH:mm", currentLocale())))
+                                item.row.isSettled -> stringResource(R.string.section_settled)
+                                else -> statusText(item.status)
                             }
-                            if (open) for (entry in block.entries) item(key = "t-${entry.id}") { TimelineRow(entry) }
-                        }
-                    }
-                }
-
-                // Pending approvals and questions are the newest thing in the thread, so they sit last.
-                feedbackItem(feedback, runner) { feedback = null }
-                if (requestIds.isNotEmpty()) {
-                    when {
-                        requests == null && loadError != null -> item(key = "rq-err") { Text(loadError.orEmpty(), color = ErrorColor, textAlign = TextAlign.Center) }
-                        requests == null -> item(key = "rq-load") { Text(stringResource(R.string.loading_request), color = Muted) }
-                        requests.isEmpty() -> item(key = "rq-done") { Text(stringResource(R.string.already_resolved), color = Muted) }
-                        else -> for (request in requests) requestItems(
-                            request,
-                            isSubagent = request.threadId != threadId,
-                            runner = runner,
-                            sentText = sent,
-                            afterAnswer = { delay(1_200); nav.popBackStack() },
-                            nav = nav,
-                            environmentId = environmentId,
-                        ) { id -> questionProgress.getOrPut(id) { QuestionProgress() } }
-                    }
-                }
-
-                feedbackItem(actionFeedback, actionRunner, key = "action-fb") { actionFeedback = null }
-                // Breathing room between the last message and the controls.
-                item(key = "actions-gap") { Spacer(Modifier.height(4.dp)) }
-                item(key = "actions") {
-                    // A compact Reply pill, centred, with stop (while working) or continue (after a stop or usage limit) beside it.
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                        // With the subagents pill in the row, Reply shrinks to its icon to keep one line.
-                        val replyLabel = stringResource(R.string.reply)
-                        CompactButton(
-                            onClick = { nav.navigate(Routes.message(environmentId, threadId)) },
-                            icon = { Icon(painterResource(R.drawable.ic_action_reply), contentDescription = if (subagents.isEmpty()) null else replyLabel, modifier = Modifier.size(16.dp)) },
-                            label = if (subagents.isEmpty()) ({ Text(replyLabel, maxLines = 1) }) else null,
-                        )
-                        // Subagents: a small pill with their count beside the reply controls.
-                        if (subagents.isNotEmpty()) {
-                            val active = subagents.count { it.active }
-                            CompactButton(
-                                onClick = { nav.navigate(Routes.agents(environmentId, threadId)) },
-                                colors = ButtonDefaults.filledTonalButtonColors(),
-                                icon = {
-                                    Icon(
-                                        painterResource(R.drawable.ic_agents),
-                                        contentDescription = pluralStringResource(R.plurals.subagents_count, subagents.size, subagents.size),
-                                        tint = if (active > 0) WorkingColor else LocalContentColor.current,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                            val color = if (snoozed != null || item.row.isSettled) Muted else statusColor(item.status)
+                            StatusDot(color)
+                            // The machine only tells threads apart when more than one is paired.
+                            val place = env.shell.projects[item.row.projectId]?.title.takeIf { machines < 2 } ?: env.label
+                            Text(
+                                androidx.compose.ui.text.buildAnnotatedString {
+                                    append(label)
+                                    withStyle(androidx.compose.ui.text.SpanStyle(color = Muted)) { append(" · $place") }
                                 },
-                                label = { Text(if (active > 0) "$active/${subagents.size}" else subagents.size.toString(), maxLines = 1) },
+                                color = color,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 150.dp),
                             )
                         }
-                        when {
-                            working -> ActionIcon(R.drawable.ic_action_stop, R.string.stop, danger = true) {
-                                Commands.stop(item.row, env.settings.threadStop)?.let { command -> actionRunner.run(sent) { it.dispatch(command) } }
+                    }
+
+                    val subagents = snapshot?.subagents.orEmpty()
+                    // A small pill, not a full-width button: it is a secondary control above the history.
+                    if (hasOlder) item(key = "older") {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CompactButton(
+                                onClick = {
+                                    if (allBlocks.size > blocks.size) shownBlocks += PAGE_BLOCKS
+                                    else loadOlder()
+                                },
+                                enabled = !loadingOlder,
+                                colors = ButtonDefaults.filledTonalButtonColors(),
+                                label = { Text(stringResource(if (loadingOlder) R.string.loading_older else R.string.load_older), maxLines = 1) },
+                            )
+                        }
+                    }
+                    when {
+                        timeline.isNullOrEmpty() -> item.row.latestMessage?.takeIf { it.text.isNotBlank() }?.let { message ->
+                            // Offline or before the snapshot: the shell's last message is all there is.
+                            item(key = "conv-fallback") { AgentBubble(message.text, streaming = false) }
+                        } ?: item(key = "conv-empty") { Text(stringResource(R.string.no_messages), color = Muted, style = MaterialTheme.typography.bodySmall) }
+                        else -> for (block in blocks) when (block) {
+                            is TimelineBlock.Message -> messageItems(block.entry, "t-${block.key}", excerpt(block.entry))
+                            is TimelineBlock.Tools -> {
+                                val open = showAllTools || block.key in expandedTools
+                                item(key = "t-${block.key}") {
+                                    ToolsRow(block, open) { if (block.key in expandedTools) expandedTools.remove(block.key) else expandedTools.add(block.key) }
+                                }
+                                if (open) for (entry in block.entries) item(key = "t-${entry.id}") { TimelineRow(entry) }
                             }
-                            resumable != null -> ActionIcon(R.drawable.ic_action_wake, R.string.continue_run) {
+                        }
+                    }
+
+                    // Pending approvals and questions are the newest thing in the thread, so they sit last.
+                    feedbackItem(feedback, runner) { feedback = null }
+                    if (requestIds.isNotEmpty()) {
+                        when {
+                            requests == null && loadError != null -> item(key = "rq-err") { Text(loadError.orEmpty(), color = ErrorColor, textAlign = TextAlign.Center) }
+                            requests == null -> item(key = "rq-load") { Text(stringResource(R.string.loading_request), color = Muted) }
+                            requests.isEmpty() -> item(key = "rq-done") { Text(stringResource(R.string.already_resolved), color = Muted) }
+                            else -> for (request in requests) requestItems(
+                                request,
+                                isSubagent = request.threadId != threadId,
+                                acceptsTaps = acceptsTaps,
+                                runner = runner,
+                                sentText = sent,
+                                afterAnswer = { delay(1_200); nav.popBackStack() },
+                                nav = nav,
+                                environmentId = environmentId,
+                            ) { id -> questionProgress.getOrPut(id) { QuestionProgress() } }
+                        }
+                    }
+
+                    feedbackItem(actionFeedback, actionRunner, key = "action-fb") { actionFeedback = null }
+                    if (folded) item(key = "read-all") {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CompactButton(
+                                onClick = {
+                                    // The list stays where it is; the rest of the answer follows below.
+                                    stickToBottom = false
+                                    shortened = null
+                                },
+                                colors = ButtonDefaults.filledTonalButtonColors(),
+                                label = { Text(stringResource(R.string.read_all), maxLines = 1) },
+                            )
+                        }
+                    }
+                    // Breathing room between the last message and the controls.
+                    item(key = "actions-gap") { Spacer(Modifier.height(4.dp)) }
+                    item(key = "actions") {
+                        // The microphone answers at once; the Reply pill has the quick answers and the settings. Continue
+                        // (after a stop or usage limit) sits beside them.
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                            FilledIconButton(onClick = speak, enabled = live, modifier = Modifier.size(40.dp)) {
+                                Icon(painterResource(R.drawable.ic_mic), contentDescription = stringResource(R.string.voice_reply), modifier = Modifier.size(20.dp))
+                            }
+                            // With a third control in the row, Reply shrinks to its icon to stay clear of the round edge.
+                            val crowded = subagents.isNotEmpty() || (!working && resumable != null)
+                            val replyLabel = stringResource(R.string.reply)
+                            CompactButton(
+                                onClick = { nav.navigate(Routes.message(environmentId, threadId)) },
+                                colors = ButtonDefaults.filledTonalButtonColors(),
+                                icon = { Icon(painterResource(R.drawable.ic_action_reply), contentDescription = if (crowded) replyLabel else null, modifier = Modifier.size(16.dp)) },
+                                label = if (crowded) null else ({ Text(replyLabel, maxLines = 1) }),
+                            )
+                            // Subagents: a small pill with their count beside the reply controls.
+                            if (subagents.isNotEmpty()) {
+                                val active = subagents.count { it.active }
+                                CompactButton(
+                                    onClick = { nav.navigate(Routes.agents(environmentId, threadId)) },
+                                    colors = ButtonDefaults.filledTonalButtonColors(),
+                                    icon = {
+                                        Icon(
+                                            painterResource(R.drawable.ic_agents),
+                                            contentDescription = pluralStringResource(R.plurals.subagents_count, subagents.size, subagents.size),
+                                            tint = if (active > 0) WorkingColor else LocalContentColor.current,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                    label = { Text(if (active > 0) "$active/${subagents.size}" else subagents.size.toString(), maxLines = 1) },
+                                )
+                            }
+                            if (!working && resumable != null) ActionIcon(R.drawable.ic_action_wake, R.string.continue_run) {
                                 actionRunner.run(sent) { it.dispatch(Commands.continueRun(threadId, resumable)) }
                             }
                         }
                     }
-                }
-            }
-            if (opened && state.canScrollForward) {
-                FilledTonalIconButton(
-                    onClick = {
-                        stickToBottom = true
-                        scope.launch {
-                            state.animateScrollToItem((state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
-                            state.animateScrollBy(state.layoutInfo.viewportSize.height.toFloat())
+                    // Stop throws away work in progress, so it keeps its distance from Reply and asks first.
+                    if (working) {
+                        if (stopping) {
+                            item(key = "stop-question") { Text(stringResource(R.string.confirm_stop), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp)) }
+                            item(key = "stop-yes") {
+                                Button(
+                                    onClick = {
+                                        stopping = false
+                                        Commands.stop(item.row, env.settings.threadStop)?.let { command -> actionRunner.run(sent) { it.dispatch(command) } }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = ErrorColor, contentColor = androidx.compose.ui.graphics.Color.Black),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Centered(stringResource(R.string.stop)) },
+                                )
+                            }
+                            item(key = "stop-no") {
+                                OutlinedButton(onClick = { stopping = false }, modifier = Modifier.fillMaxWidth(), label = { Centered(stringResource(R.string.cancel)) })
+                            }
+                        } else item(key = "stop") {
+                            Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                                CompactButton(
+                                    onClick = {
+                                        stopping = true
+                                        stickToBottom = true
+                                    },
+                                    colors = ButtonDefaults.filledTonalButtonColors(),
+                                    icon = { Icon(painterResource(R.drawable.ic_action_stop), contentDescription = null, tint = ErrorColor, modifier = Modifier.size(16.dp)) },
+                                    label = { Text(stringResource(R.string.stop), maxLines = 1) },
+                                )
+                            }
                         }
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(30.dp).alpha(0.9f),
-                ) {
-                    Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = stringResource(R.string.jump_to_latest), modifier = Modifier.size(18.dp))
+                    }
+                }
+                // Not over a pending request or Read all: on a 40 mm screen the arrow covers the option about to be tapped.
+                // It shows while the user moves through the thread and leaves the text alone while they read.
+                if (scrolledLately && opened && state.canScrollForward && requests.isNullOrEmpty() && !stopping && !folded) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            stickToBottom = true
+                            scope.launch {
+                                state.animateScrollToItem((state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                                state.animateScrollBy(state.layoutInfo.viewportSize.height.toFloat())
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(30.dp).alpha(0.9f),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = stringResource(R.string.jump_to_latest), modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
     }
 }
 
+/** How long a request that just appeared ignores its approval buttons. */
+private const val ACCIDENTAL_TAP_MS = 700L
+
+/** Where a request or answer starts when a thread opens, as a share of the screen height: clear of the clock. */
+private const val TOP_INSET = 0.17f
+
 /** Blocks (a message, or a run of tool calls) shown per "load earlier" step. */
 private const val PAGE_BLOCKS = 12
 
 @Composable
-private fun ActionIcon(icon: Int, label: Int, enabled: Boolean = true, danger: Boolean = false, primary: Boolean = false, onClick: () -> Unit) {
-    val content: @Composable () -> Unit = {
-        Icon(
-            painterResource(icon),
-            contentDescription = stringResource(label),
-            tint = if (danger && enabled) ErrorColor else LocalContentColor.current,
-            modifier = Modifier.size(18.dp),
-        )
-    }
+private fun ActionIcon(icon: Int, label: Int, onClick: () -> Unit) {
     // Sized to sit beside the compact Reply pill; the touch target is still enlarged to 48dp.
-    if (primary) FilledIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(36.dp)) { content() }
-    else FilledTonalIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(36.dp)) { content() }
+    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        Icon(painterResource(icon), contentDescription = stringResource(label), modifier = Modifier.size(18.dp))
+    }
 }
 
 /** T3 Code's "Hide all" tool calls: one row per run of tool calls, opened on tap. */
@@ -510,6 +644,8 @@ private fun TimelineRow(entry: TimelineEntry) {
         ) {
             Text(stringResource(R.string.you), style = MaterialTheme.typography.labelSmall, color = Accent)
             MarkdownColumn(MarkdownCache.parse(entry.text))
+            for (picture in entry.pictures) PictureView("", picture, video = false, modifier = Modifier.padding(top = 4.dp))
+            for (file in entry.files) AttachedFile(file, Modifier.padding(top = 4.dp))
         }
         is TimelineEntry.AgentMessage -> AgentBubble(entry.text, entry.streaming)
         is TimelineEntry.Activity -> Row(
@@ -559,11 +695,18 @@ private fun AgentHeader(streaming: Boolean) {
     )
 }
 
-/** An agent answer is one item per Markdown block; other entries are a single row. */
-private fun TransformingLazyColumnScope.messageItems(entry: TimelineEntry, key: String) {
+/** An agent answer is one item per Markdown block; other entries are a single row. [excerpt] stands in for a long answer. */
+private fun TransformingLazyColumnScope.messageItems(entry: TimelineEntry, key: String, excerpt: List<MarkdownBlock>? = null) {
     if (entry is TimelineEntry.AgentMessage) {
         item(key = "$key-h") { AgentHeader(entry.streaming) }
-        markdownItems(key, MarkdownCache.parse(entry.text))
+        markdownItems(key, excerpt ?: MarkdownCache.parse(entry.text))
+        if (excerpt != null) return
+        entry.pictures.forEachIndexed { index, picture ->
+            item(key = "$key-p$index") { PictureView("", picture, video = false, modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) }
+        }
+        entry.files.forEachIndexed { index, file ->
+            item(key = "$key-f$index") { AttachedFile(file, Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) }
+        }
     } else {
         item(key = key) { TimelineRow(entry) }
     }
@@ -572,6 +715,7 @@ private fun TransformingLazyColumnScope.messageItems(entry: TimelineEntry, key: 
 private fun TransformingLazyColumnScope.requestItems(
     request: PendingRequest,
     isSubagent: Boolean,
+    acceptsTaps: () -> Boolean,
     runner: ActionRunner,
     sentText: String,
     afterAnswer: suspend () -> Unit,
@@ -588,7 +732,7 @@ private fun TransformingLazyColumnScope.requestItems(
                 item(key = "prompt-$key") {
                     val command = request.requestKind == "command"
                     val box = Modifier.fillMaxWidth().padding(horizontal = 6.dp).background(CodeContainer, RoundedCornerShape(12.dp)).padding(10.dp)
-                    if (command) Text(prompt.take(600), textAlign = TextAlign.Start, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = box)
+                    if (command) Text(prompt, textAlign = TextAlign.Start, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = box)
                     else MarkdownColumn(MarkdownCache.parse(prompt), box)
                 }
             }
@@ -600,7 +744,9 @@ private fun TransformingLazyColumnScope.requestItems(
             for ((decision, labels) in options) {
                 item(key = "opt-$key-$decision") {
                     val label = labels.first ?: decisionText(decision)
-                    val onClick = { runner.run(sentText, after = afterAnswer) { it.dispatch(Commands.respondApproval(request.threadId, request.requestId, decision)) } }
+                    val onClick = {
+                        if (acceptsTaps()) runner.run(sentText, after = afterAnswer) { it.dispatch(Commands.respondApproval(request.threadId, request.requestId, decision)) }
+                    }
                     when {
                         decision == "decline" || decision == "cancel" ->
                             OutlinedButton(onClick = onClick, enabled = request.canRespond, modifier = Modifier.fillMaxWidth(), label = { Centered(label, color = ErrorColor) })
@@ -685,13 +831,14 @@ private fun TransformingLazyColumnScope.questionItems(
         item(key = "qo-$key-${question.id}-${option.answer}") {
             val selected = progress.answers[question.id].orEmpty()
             val isSelected = option.answer in selected
-            Button(
+            FilledTonalButton(
                 onClick = {
                     if (question.multiSelect) progress.answers[question.id] = if (isSelected) selected - option.answer else selected + option.answer
                     else answer(listOf(option.answer))
                 },
                 enabled = request.canRespond,
                 modifier = Modifier.fillMaxWidth(),
+                colors = if (isSelected) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
                 label = { Text((if (isSelected) "✓ " else "") + option.label, maxLines = 2) },
                 secondaryLabel = option.description.takeIf { it.isNotBlank() && it != option.label }?.let { { Text(it, maxLines = 2) } },
             )
@@ -761,10 +908,31 @@ fun MessageScreen(nav: NavHostController, environmentId: String, threadId: Strin
     val serverVoice = rememberServerVoice(environmentId)
     val quick = listOf(stringResource(R.string.quick_continue), stringResource(R.string.quick_yes), stringResource(R.string.quick_stop))
 
+    FeedbackHaptics(feedback)
+    val speak: @Composable (Int, () -> Unit) -> Unit = { label, onClick ->
+        Button(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            icon = { Icon(painterResource(R.drawable.ic_mic), contentDescription = null, modifier = Modifier.size(22.dp)) },
+            label = { Text(stringResource(label), maxLines = 1) },
+        )
+    }
+
+    // Speaking or one tap comes first; how the message is sent is there for when it matters.
     ScreenList {
         item { ListHeader { Text(stringResource(R.string.reply)) } }
         feedbackItem(feedback, runner) { feedback = null }
-        item(key = "chip") { ComposerChip(nav, environmentId, threadId) }
+        if (serverVoice) {
+            item(key = "voice") { speak(R.string.record_audio) { nav.navigate(Routes.voice(environmentId, VoiceTarget.Reply(threadId))) } }
+            item(key = "dictate") { FilledTonalButton(onClick = dictate, modifier = Modifier.fillMaxWidth(), label = { Centered(stringResource(R.string.dictate)) }) }
+        } else item(key = "dictate") { speak(R.string.dictate, dictate) }
+        item(key = "quick-short") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Shared by length, so the longer word is not cut off at larger text sizes.
+                for (text in quick.take(2)) FilledTonalButton(onClick = { send(text) }, modifier = Modifier.weight(text.length.coerceAtLeast(5).toFloat()), label = { Centered(text, maxLines = 1) })
+            }
+        }
+        for (text in quick.drop(2)) item(key = "q-$text") { FilledTonalButton(onClick = { send(text) }, modifier = Modifier.fillMaxWidth(), label = { Centered(text) }) }
         // While the agent works, choose how the reply lands: steer it now, queue it, or restart the turn.
         val draft = Composer.drafts[threadId]
         if (row?.activeRunId != null && draft != null) item(key = "follow-up") {
@@ -779,16 +947,7 @@ fun MessageScreen(nav: NavHostController, environmentId: String, threadId: Strin
                 secondaryLabel = { Text(followUpText(draft.effectiveFollowUp), color = Muted, maxLines = 1) },
             )
         }
-        if (serverVoice) item(key = "voice") {
-            Button(
-                onClick = { nav.navigate(Routes.voice(environmentId, VoiceTarget.Reply(threadId))) },
-                modifier = Modifier.fillMaxWidth(),
-                icon = { Icon(painterResource(R.drawable.ic_mic), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                label = { Centered(stringResource(R.string.record_audio)) },
-            )
-        }
-        item(key = "dictate") { FilledTonalButton(onClick = dictate, modifier = Modifier.fillMaxWidth(), label = { Centered(stringResource(R.string.dictate)) }) }
-        for (text in quick) item(key = "q-$text") { OutlinedButton(onClick = { send(text) }, modifier = Modifier.fillMaxWidth(), label = { Text(text) }) }
+        item(key = "chip") { ComposerChip(nav, environmentId, threadId) }
     }
 }
 
@@ -802,6 +961,7 @@ fun SnoozeScreen(nav: NavHostController, environmentId: String, threadId: String
     val zone = ZoneId.systemDefault()
     val options = remember(env?.settings) { Snooze.options(env?.settings?.snoozePresets.orEmpty(), Instant.now(), zone) }
 
+    FeedbackHaptics(feedback)
     ScreenList {
         item { ListHeader { Text(stringResource(R.string.snooze)) } }
         feedbackItem(feedback, runner) { feedback = null }
@@ -815,7 +975,7 @@ fun SnoozeScreen(nav: NavHostController, environmentId: String, threadId: String
         for ((preset, wakeAt) in options) {
             item {
                 val doneText = stringResource(R.string.snoozed_until, wakeAt.format(DateTimeFormatter.ofPattern("EEE HH:mm", currentLocale())))
-                Button(
+                FilledTonalButton(
                     onClick = {
                         runner.run(
                             doneText,
@@ -876,6 +1036,7 @@ fun ThreadMenuScreen(nav: NavHostController, environmentId: String, threadId: St
         nav.popBackStack(Routes.HOME, inclusive = false)
     }
 
+    FeedbackHaptics(feedback)
     ScreenList {
         item(key = "title") { ListHeader { Text(item.row.title.ifBlank { "—" }, maxLines = 2, textAlign = TextAlign.Center) } }
         feedbackItem(feedback, runner) { feedback = null }

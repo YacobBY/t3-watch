@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="tile_label">Agenten</string>
     <string name="complication_label">Wartende Agenten</string>
     <string name="welcome_title">Server verbinden</string>
@@ -25,6 +25,7 @@
     <string name="new_task">Neuer Thread</string>
     <string name="servers">Server</string>
     <string name="no_threads">Gerade braucht dich nichts.</string>
+    <string name="all_quiet">Alles ruhig</string>
     <string name="waiting_for_data">Threads werden geladen…</string>
     <string name="conn_live">Live</string>
     <string name="conn_connecting">Verbinde…</string>
@@ -104,7 +105,7 @@
     <string name="tile_working">aktiv</string>
     <string name="tile_no_data">App zum Verbinden öffnen</string>
     <string name="just_now">Gerade eben</string>
-    <string name="pair_from_phone">Einfacher: Öffne Wear Code auf dem Handy und scanne den Kopplungs-QR.</string>
+    <string name="pair_from_phone">Einfacher: Öffne T3 Watch auf dem Handy und scanne den Kopplungs-QR.</string>
     <string name="settings">Einstellungen</string>
     <string name="section_needs">Braucht dich</string>
     <string name="section_working">In Arbeit</string>
@@ -218,7 +219,7 @@
         <item quantity="other">%1$d aktiv</item>
     </plurals>
     <string name="on_machine">auf %1$s</string>
-    <string name="pair_more_machines">Kopple weitere Rechner mit der Uhr (Wear Code auf dem Telefon), um dort Threads zu starten.</string>
+    <string name="pair_more_machines">Kopple weitere Rechner mit der Uhr (T3 Watch auf dem Telefon), um dort Threads zu starten.</string>
     <string name="open_in_browser">In %1$s öffnen</string>
     <string name="loading_thread">Thread wird geladen…</string>
     <string name="loading_threads">Threads werden geladen…</string>
@@ -226,4 +227,26 @@
     <string name="loading_voice">Sprache wird geprüft…</string>
     <string name="loading_projects">Projekte werden geladen…</string>
     <string name="loading_subagents">Subagenten werden geladen…</string>
+
+    <!-- Alerts, unread results and pictures -->
+    <string name="alerts">Hinweise</string>
+    <string name="alerts_setting">Hinweise auf der Uhr</string>
+    <string name="alerts_all">Alle</string>
+    <string name="alerts_needed">Nur wenn ich gebraucht werde</string>
+    <string name="alerts_off">Aus</string>
+    <string name="alerts_allow">Tippen zum Erlauben</string>
+    <string name="alerts_finished">Fertig</string>
+    <string name="alert_answer">Antworten</string>
+    <string name="section_unread">Neu</string>
+    <string name="unread">Neu</string>
+    <string name="read_all">Alles lesen</string>
+    <string name="confirm_stop">Agent stoppen?</string>
+    <string name="picture">Bild</string>
+    <string name="video">Video</string>
+    <string name="loading_picture">Bild wird geladen…</string>
+    <string name="picture_load">Tippen zum Laden (%1$s)</string>
+    <string name="picture_failed">Das Bild konnte nicht geladen werden.</string>
+    <string name="picture_no_access">Zum Ansehen neu koppeln</string>
+    <string name="picture_no_access_hint">Die Uhr darf noch keine Dateien auf deinem Computer öffnen. Erstelle in T3 Code einen neuen Kopplungslink und koppel neu.</string>
+    <string name="video_on_phone">Videos laufen auf dem Handy.</string>
 </resources>

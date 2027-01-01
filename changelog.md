@@ -2,7 +2,47 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.4.0] - 2027-01-01
+
+Pair the watch once more after this update to see pictures in your agents' answers.
+
+### Added
+
+- **Alerts you can answer.** The watch buzzes when an agent needs you or finishes. Allow or decline a command, pick an answer, or reply by voice, all from the alert. Turn on **Alerts at once** in the phone app; without it alerts can be up to half an hour late.
+- **Pictures** in threads: small in the text, a tap opens them full screen. Double tap, pinch or turn the bezel to zoom.
+- **New** marks answers you have not read, right below what needs you. Opening a thread on the watch marks it as read in T3 Code too.
+- A microphone button in every thread: one tap and you are talking.
+
+### Changed
+
+- Long answers start short, with **Read all** below.
+- The thread list is tighter: a smaller header, and one-line titles for threads you have already seen.
+- **Stop** moved away from Reply and asks first.
+- The "Needs you" tile has two bigger rows and says how old it is.
+
+### Fixed
+
+- Installing on the watch no longer crashes on phones with Android 12.
+- Long commands show in full before you approve them.
+
+## [0.3.1] - 2026-12-31
+
+### Fixed
+
+- A thread that never ran in this version of T3 Code, such as one imported from an older one, no longer counts as working and no longer leads the list.
+- A thread whose agent waits on background work or subagents counts as working, as in T3 Code, on the home screen, the tiles and the complications. One that waits on something only you can finish, such as a sign-in, counts as needing you.
+
+## [0.3.0] - 2026-12-31
+
+First version of T3 Watch, based on Wear Code 0.2.0.
+
+### Added
+
+- The phone app installs the watch app over wireless debugging and sends it every later version; the watch installs those by itself.
+
+### Changed
+
+- One inbox that puts what needs you first, and a redesign for the 40 mm Galaxy Watch 8.
 
 ### Fixed
 
@@ -24,7 +64,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [0.1.0] - 2026-11-28
 
-First public release.
+First public release of Wear Code.
 
 ### Added
 

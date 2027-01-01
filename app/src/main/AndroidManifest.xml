@@ -11,7 +11,11 @@
     <!-- Android 17 drops LAN connections of apps without it (timeouts to 192.168.x.x). Runtime permission. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Install the newer watch app the phone sends, without a tap (see update/SelfUpdate). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Lets the link chooser see whether a browser is installed on the watch. -->
     <queries>
@@ -163,5 +167,40 @@
                     android:scheme="wear" />
             </intent-filter>
         </service>
+        <service
+            android:name=".alerts.PhoneChangedService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:path="/t3watch/changed"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".alerts.AlertActionReceiver"
+            android:exported="false" />
+        <service
+            android:name=".update.UpdateOfferService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:host="*"
+                    android:path="/wearcode/update"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".update.InstallResultReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".update.ReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

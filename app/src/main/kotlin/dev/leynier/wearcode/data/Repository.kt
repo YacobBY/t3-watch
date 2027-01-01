@@ -3,6 +3,7 @@ package dev.leynier.wearcode.data
 import android.content.ComponentName
 import android.content.Context
 import android.util.Log
+import dev.leynier.wearcode.alerts.AlertCenter
 import dev.leynier.wearcode.core.auth.Routes as NetRoutes
 import androidx.wear.tiles.TileService
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
@@ -14,6 +15,7 @@ import dev.leynier.wearcode.core.auth.StoredSession
 import dev.leynier.wearcode.core.client.ConnectionStatus
 import dev.leynier.wearcode.core.client.EnvironmentClient
 import dev.leynier.wearcode.core.client.EnvironmentState
+import dev.leynier.wearcode.core.client.NotConnectedException
 import dev.leynier.wearcode.core.domain.Summary
 import dev.leynier.wearcode.core.domain.ThreadList
 import dev.leynier.wearcode.tile.AgentsTileService
@@ -22,6 +24,8 @@ import dev.leynier.wearcode.widget.QuickActionsTileService
 import dev.leynier.wearcode.widget.TopThreadComplicationService
 import dev.leynier.wearcode.widget.WorkingComplicationService
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -82,7 +86,11 @@ class Repository(
     init {
         scope.launch {
             ensureLoaded()
-            environments.debounce(1_000).collect { publishSummary(it) }
+            environments.debounce(1_000).collect {
+                publishSummary(it)
+                // What is on the screen now needs no alert later.
+                if (foreground) AlertCenter.seen(context, it)
+            }
         }
         scope.launch {
             environments.map { list -> list.map { it.label to it.routeUrl?.let(NetRoutes::host) } }
@@ -143,6 +151,7 @@ class Repository(
         client.stop()
         clients.value = clients.value - environmentId
         sessions.remove(environmentId)
+        AlertCenter.forget(context, environmentId)
         shells.delete(environmentId)
         client.session.dpopKeyAlias?.let(KeystoreKeys::delete)
     }
@@ -163,6 +172,39 @@ class Repository(
         }
     }
 
+    /** Connections that background work is using right now, by environment. */
+    private val holds = HashMap<String, Int>()
+
+    /**
+     * Runs [block] on a live connection, also while the app is closed. Overlapping users share the
+     * connection; the last one closes it, unless the app is open.
+     */
+    suspend fun <T> withConnection(environmentId: String, timeoutMs: Long = 25_000, block: suspend (EnvironmentClient) -> T): T {
+        ensureLoaded()
+        val client = client(environmentId) ?: throw NotConnectedException()
+        synchronized(holds) { holds.merge(environmentId, 1, Int::plus) }
+        try {
+            if (!client.awaitLive(timeoutMs)) throw NotConnectedException()
+            return block(client)
+        } finally {
+            withContext(NonCancellable) {
+                val last = synchronized(holds) {
+                    val left = holds.getValue(environmentId) - 1
+                    if (left == 0) holds.remove(environmentId) else holds[environmentId] = left
+                    left == 0
+                }
+                if (last && !foreground) {
+                    client.stop()
+                    shells.save(environmentId, client.state.value.shell)
+                    // The app may have been opened just now.
+                    if (foreground) client.start()
+                }
+            }
+        }
+    }
+
+    private fun isHeld(environmentId: String) = synchronized(holds) { environmentId in holds }
+
     /** A short grace period avoids reconnecting when the user glances away and back. */
     fun onBackground() {
         foreground = false
@@ -171,6 +213,7 @@ class Repository(
             delay(10_000)
             if (foreground) return@launch
             clients.value.values.forEach { client ->
+                if (isHeld(client.state.value.environmentId)) return@forEach
                 client.stop()
                 shells.save(client.state.value.environmentId, client.state.value.shell)
             }
@@ -178,18 +221,26 @@ class Repository(
         }
     }
 
-    /** Background refresh for the Tile and Complication: connect, sync, persist, disconnect. */
-    suspend fun refreshInBackground() {
+    /**
+     * Background refresh for the alerts, tiles and complications: connect, sync, persist, disconnect.
+     * True when every server was reached.
+     */
+    suspend fun refreshInBackground(): Boolean {
         ensureLoaded()
-        if (foreground) return
-        clients.value.values.map { client ->
+        if (foreground) return true
+        val reached = clients.value.keys.map { id ->
             scope.async {
-                client.refreshOnce()
-                shells.save(client.state.value.environmentId, client.state.value.shell)
+                try {
+                    withConnection(id) { client -> AlertCenter.update(context, client) }
+                    true
+                } catch (e: NotConnectedException) {
+                    false
+                }
             }
         }.awaitAll()
         if (!foreground) localNetwork.release()
         publishSummary(environments.value)
+        return reached.all { it }
     }
 
     private companion object {

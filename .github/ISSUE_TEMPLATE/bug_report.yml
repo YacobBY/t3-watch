@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Thanks for reporting! Wear Code is an unofficial client; bugs in T3 Code itself belong in pingdotgg/t3code.
+      value: Thanks for reporting! T3 Watch is an unofficial client; bugs in T3 Code itself belong in pingdotgg/t3code.
   - type: textarea
     id: what
     attributes:

@@ -52,6 +52,18 @@ class MarkdownTest {
         assertEquals(listOf(InlineSpan("**no**", code = true)), Markdown.inline("`**no**`"))
     }
 
+    @Test fun emphasisWrapsCodeAndLinks() {
+        assertEquals(
+            listOf(InlineSpan("Run ", bold = true), InlineSpan("a*b", bold = true, code = true), InlineSpan(" now", bold = true), InlineSpan(" ok")),
+            Markdown.inline("**Run `a*b` now** ok"),
+        )
+        assertEquals(listOf(InlineSpan("docs", bold = true, link = true, url = "https://x.y")), Markdown.inline("**[docs](https://x.y)**"))
+        assertEquals(listOf(InlineSpan("docs", bold = true, link = true, url = "https://x.y")), Markdown.inline("[**docs**](https://x.y)"))
+        assertEquals(listOf(InlineSpan("main.kt", code = true, link = true, url = "https://x.y")), Markdown.inline("[`main.kt`](https://x.y)"))
+        assertEquals(listOf(InlineSpan("https://a.b/c", bold = true, link = true, url = "https://a.b/c")), Markdown.inline("**https://a.b/c**"))
+        assertEquals(listOf(InlineSpan("icon  gone")), Markdown.inline("icon \uE0A0 gone"))
+    }
+
     @Test fun softBreaksJoinParagraphs() {
         assertEquals(listOf(MarkdownBlock.Paragraph(listOf(InlineSpan("one two")))), Markdown.parse("one\ntwo"))
     }

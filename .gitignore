@@ -10,3 +10,6 @@ captures/
 # Local media and recordings
 docs/media/*.mp4
 *.hprof
+
+# Built by build.sh
+dist/

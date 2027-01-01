@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="watch_title">Klocka</string>
     <string name="watch_searching">Letar efter din klocka…</string>
     <string name="watch_none">Ingen klocka är ansluten till telefonen.</string>
-    <string name="watch_no_app">Installera Wear Code på klockan (%1$s).</string>
+    <string name="watch_no_app">Installera T3 Watch på klockan (%1$s).</string>
     <string name="watch_far">inte i närheten</string>
     <string name="refresh">Uppdatera</string>
     <string name="scan_qr">Skanna parkopplings-QR</string>
@@ -15,12 +15,12 @@
     <string name="paste">Klistra in</string>
     <string name="send_to_watch">Skicka till klockan</string>
     <string name="sending">Parkopplar på klockan…</string>
-    <string name="error_no_watch">Ingen klocka med Wear Code hittades.</string>
+    <string name="error_no_watch">Ingen klocka med T3 Watch hittades.</string>
     <string name="error_address">Adressen är ogiltig eller tillhör en annan server.</string>
     <string name="error_missing_code">Ange parkopplingskoden eller använd hela parkopplingslänken.</string>
     <string name="error_code">Koden har gått ut, har redan använts eller är fel. Skapa en ny.</string>
     <string name="error_scope">Parkopplingslänken tillåter inte att läsa och hantera trådar.</string>
-    <string name="error_incompatible">Servern kräver en annan version av Wear Code.</string>
+    <string name="error_incompatible">Servern kräver en annan version av T3 Watch.</string>
     <string name="error_network">Klockan kunde inte nå servern.</string>
     <string name="error_approval">Godkänn först enheten på värden.</string>
     <string name="error_no_answer">Klockan svarade inte. Håll den nära och försök igen.</string>
@@ -38,12 +38,12 @@
     <string name="hide_manual">Dölj manuell inmatning</string>
     <string name="sending_hint">Klockan löser in koden hos din server.</string>
     <string name="paired_title">Parkopplad med %1$s</string>
-    <string name="paired_hint">Öppna Wear Code på klockan.</string>
+    <string name="paired_hint">Öppna T3 Watch på klockan.</string>
     <string name="retry">Skanna igen</string>
     <string name="security_note">Klockan löser in koden själv; dess session passerar aldrig genom den här telefonen.</string>
     <string name="scanner_hint">Rikta kameran mot parkopplings-QR-koden i T3 Code</string>
     <string name="cancel">Avbryt</string>
     <string name="error_camera">Kamerabehörighet krävs för att skanna. Du kan också klistra in länken.</string>
     <string name="error_scanner">Skannern kunde inte starta (%1$s). Klistra in länken i stället.</string>
-    <string name="error_local_network">Öppna Wear Code på klockan och tillåt åtkomst till enheter i ditt lokala nätverk, skanna sedan igen.</string>
+    <string name="error_local_network">Öppna T3 Watch på klockan och tillåt åtkomst till enheter i ditt lokala nätverk, skanna sedan igen.</string>
 </resources>

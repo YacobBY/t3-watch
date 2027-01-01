@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="tile_label">エージェント</string>
     <string name="complication_label">待機中のエージェント</string>
     <string name="welcome_title">サーバーに接続</string>
@@ -25,6 +25,7 @@
     <string name="new_task">新しいスレッド</string>
     <string name="servers">サーバー</string>
     <string name="no_threads">今は対応が必要なものはありません。</string>
+    <string name="all_quiet">対応なし</string>
     <string name="waiting_for_data">スレッドを読み込み中…</string>
     <string name="conn_live">接続中</string>
     <string name="conn_connecting">接続しています…</string>
@@ -104,7 +105,7 @@
     <string name="tile_working">作業中</string>
     <string name="tile_no_data">アプリを開いて接続</string>
     <string name="just_now">たった今</string>
-    <string name="pair_from_phone">簡単な方法: スマホで Wear Code を開き、ペアリング用 QR をスキャン。</string>
+    <string name="pair_from_phone">簡単な方法: スマホで T3 Watch を開き、ペアリング用 QR をスキャン。</string>
     <string name="settings">設定</string>
     <string name="section_needs">要対応</string>
     <string name="section_working">作業中</string>
@@ -216,7 +217,7 @@
         <item quantity="other">%1$d 件実行中</item>
     </plurals>
     <string name="on_machine">%1$s 上</string>
-    <string name="pair_more_machines">スマートフォンの Wear Code で他のマシンをウォッチとペア設定すると、そこでスレッドを実行できます。</string>
+    <string name="pair_more_machines">スマートフォンの T3 Watch で他のマシンをウォッチとペア設定すると、そこでスレッドを実行できます。</string>
     <string name="open_in_browser">%1$s で開く</string>
     <string name="loading_thread">スレッドを読み込み中…</string>
     <string name="loading_threads">スレッドを読み込み中…</string>
@@ -224,4 +225,26 @@
     <string name="loading_voice">音声を確認中…</string>
     <string name="loading_projects">プロジェクトを読み込み中…</string>
     <string name="loading_subagents">サブエージェントを読み込み中…</string>
+
+    <!-- Alerts, unread results and pictures -->
+    <string name="alerts">通知</string>
+    <string name="alerts_setting">ウォッチの通知</string>
+    <string name="alerts_all">すべて</string>
+    <string name="alerts_needed">対応が必要なときのみ</string>
+    <string name="alerts_off">オフ</string>
+    <string name="alerts_allow">タップして許可</string>
+    <string name="alerts_finished">完了</string>
+    <string name="alert_answer">回答</string>
+    <string name="section_unread">新着</string>
+    <string name="unread">新着</string>
+    <string name="read_all">すべて読む</string>
+    <string name="confirm_stop">エージェントを停止しますか？</string>
+    <string name="picture">画像</string>
+    <string name="video">動画</string>
+    <string name="loading_picture">画像を読み込み中…</string>
+    <string name="picture_load">タップして読み込む (%1$s)</string>
+    <string name="picture_failed">画像を読み込めませんでした。</string>
+    <string name="picture_no_access">表示するには再ペアリング</string>
+    <string name="picture_no_access_hint">ウォッチはまだパソコンのファイルを開けません。T3 Code で新しいペアリングリンクを作成し、再ペアリングしてください。</string>
+    <string name="video_on_phone">動画はスマホで再生されます。</string>
 </resources>

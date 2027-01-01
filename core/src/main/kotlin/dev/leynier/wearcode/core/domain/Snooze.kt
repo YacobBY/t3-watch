@@ -69,6 +69,11 @@ object Snooze {
             val snoozedAt = parse(row.snoozedAt)
             if (snoozedAt == null || askedAt == null || askedAt.isAfter(snoozedAt)) return true
         }
+        if (row.waitsOnUserAction) {
+            val askedAt = parse(row.userActionAt)
+            val snoozedAt = parse(row.snoozedAt)
+            if (snoozedAt == null || askedAt == null || askedAt.isAfter(snoozedAt)) return true
+        }
         if (item.subagentRequests.isNotEmpty()) return true
         if (row.pendingGuestMessageCount > 0) return true
         if (row.runtimeStatus == "failed") {

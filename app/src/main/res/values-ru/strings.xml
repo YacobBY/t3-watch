@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="tile_label">Агенты</string>
     <string name="complication_label">Агенты ждут</string>
     <string name="welcome_title">Подключите сервер</string>
@@ -25,6 +25,7 @@
     <string name="new_task">Новый тред</string>
     <string name="servers">Серверы</string>
     <string name="no_threads">Сейчас ничего не требует внимания.</string>
+    <string name="all_quiet">Всё спокойно</string>
     <string name="waiting_for_data">Загрузка тредов…</string>
     <string name="conn_live">В сети</string>
     <string name="conn_connecting">Подключение…</string>
@@ -104,7 +105,7 @@
     <string name="tile_working">работают</string>
     <string name="tile_no_data">Откройте приложение</string>
     <string name="just_now">Только что</string>
-    <string name="pair_from_phone">Проще: откройте Wear Code на телефоне и отсканируйте QR сопряжения.</string>
+    <string name="pair_from_phone">Проще: откройте T3 Watch на телефоне и отсканируйте QR сопряжения.</string>
     <string name="settings">Настройки</string>
     <string name="section_needs">Ждут вас</string>
     <string name="section_working">Работают</string>
@@ -226,7 +227,7 @@
         <item quantity="other">%1$d активны</item>
     </plurals>
     <string name="on_machine">на %1$s</string>
-    <string name="pair_more_machines">Свяжите с часами другие машины (Wear Code на телефоне), чтобы запускать на них треды.</string>
+    <string name="pair_more_machines">Свяжите с часами другие машины (T3 Watch на телефоне), чтобы запускать на них треды.</string>
     <string name="open_in_browser">Открыть в %1$s</string>
     <string name="loading_thread">Загрузка треда…</string>
     <string name="loading_threads">Загрузка тредов…</string>
@@ -234,4 +235,26 @@
     <string name="loading_voice">Проверка голоса…</string>
     <string name="loading_projects">Загрузка проектов…</string>
     <string name="loading_subagents">Загрузка субагентов…</string>
+
+    <!-- Alerts, unread results and pictures -->
+    <string name="alerts">Уведомления</string>
+    <string name="alerts_setting">Уведомления на часах</string>
+    <string name="alerts_all">Все</string>
+    <string name="alerts_needed">Только когда я нужен</string>
+    <string name="alerts_off">Выключены</string>
+    <string name="alerts_allow">Нажмите, чтобы разрешить</string>
+    <string name="alerts_finished">Готово</string>
+    <string name="alert_answer">Ответить</string>
+    <string name="section_unread">Новые</string>
+    <string name="unread">Новое</string>
+    <string name="read_all">Читать всё</string>
+    <string name="confirm_stop">Остановить агента?</string>
+    <string name="picture">Изображение</string>
+    <string name="video">Видео</string>
+    <string name="loading_picture">Загрузка изображения…</string>
+    <string name="picture_load">Нажмите, чтобы загрузить (%1$s)</string>
+    <string name="picture_failed">Не удалось загрузить изображение.</string>
+    <string name="picture_no_access">Подключите снова, чтобы увидеть</string>
+    <string name="picture_no_access_hint">Часы пока не могут открывать файлы на компьютере. Создайте в T3 Code новую ссылку и подключите часы снова.</string>
+    <string name="video_on_phone">Видео воспроизводится на телефоне.</string>
 </resources>

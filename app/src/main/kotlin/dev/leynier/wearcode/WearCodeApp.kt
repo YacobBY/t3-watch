@@ -10,22 +10,32 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import dev.leynier.wearcode.data.Pictures
 import dev.leynier.wearcode.data.Repository
+import dev.leynier.wearcode.update.SelfUpdate
 import dev.leynier.wearcode.work.RefreshWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.util.concurrent.TimeUnit
 
-class WearCodeApp : Application() {
+open class WearCodeApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val repository by lazy { Repository(this, scope) }
+    val pictures by lazy { Pictures(this, repository) }
 
     override fun onCreate() {
         super.onCreate()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = repository.onForeground()
-            override fun onStop(owner: LifecycleOwner) = repository.onBackground()
+            override fun onStart(owner: LifecycleOwner) {
+                repository.onForeground()
+                SelfUpdate.onForeground(this@WearCodeApp)
+            }
+
+            override fun onStop(owner: LifecycleOwner) {
+                repository.onBackground()
+                SelfUpdate.onBackground()
+            }
         })
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "refresh",
@@ -38,3 +48,4 @@ class WearCodeApp : Application() {
 }
 
 val Context.repository: Repository get() = (applicationContext as WearCodeApp).repository
+val Context.pictures: Pictures get() = (applicationContext as WearCodeApp).pictures

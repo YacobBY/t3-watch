@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Installing and updating the watch app. English only for now. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="install_on_watch">Install on watch</string>
+    <string name="install_again">Install again</string>
+    <string name="install_missing">T3 Watch is not on your watch yet</string>
+    <string name="install_missing_hint">Install it from this phone. You do this once.</string>
+    <string name="install_no_link">If your watch already has T3 Watch, keep it nearby with Bluetooth on.</string>
+    <string name="watch_version_current">T3 Watch %1$s, up to date</string>
+    <string name="watch_version_updating">T3 Watch %1$s. Version %2$s is on its way and installs by itself.</string>
+    <string name="watch_version_confirm">Version %1$s is ready. Open T3 Watch on the watch to install it.</string>
+    <string name="watch_version_permission">This watch cannot update by itself yet. Install T3 Watch once more from here.</string>
+    <string name="watch_version_failed">The update did not install: %1$s</string>
+    <string name="watch_try_again">Try again</string>
+    <string name="paste_link">Paste pairing link</string>
+    <string name="paste_empty">There is no pairing link on the clipboard. Copy it in T3 Code first.</string>
+
+    <string name="setup_title">Install on your watch</string>
+    <string name="setup_intro">You do this once. Later versions go to the watch over Bluetooth, by themselves.</string>
+    <string name="setup_wifi_title">Same Wi-Fi</string>
+    <string name="setup_wifi">Connect the watch to the Wi-Fi this phone uses. No Wi-Fi here? Turn on this phone\'s hotspot and connect the watch to that.</string>
+    <string name="setup_wifi_where">Watch: Settings → Connections → Wi-Fi</string>
+    <string name="setup_hotspot">Hotspot settings</string>
+    <string name="setup_developer_title">Developer options</string>
+    <string name="setup_developer">On the watch, tap Software version five times.</string>
+    <string name="setup_developer_where">Watch: Settings → About watch → Software information</string>
+    <string name="setup_debugging_title">Wireless debugging</string>
+    <string name="setup_debugging">Turn on ADB debugging, then Wireless debugging. Tap Pair new device and leave that screen open.</string>
+    <string name="setup_debugging_where">Watch: Settings → Developer options</string>
+    <string name="setup_code_title">Code on the watch</string>
+    <string name="setup_code">Type the six digits the watch shows.</string>
+    <string name="setup_code_label">Six-digit code</string>
+    <string name="setup_searching">Looking for your watch…</string>
+    <string name="setup_found">Watch found at %1$s</string>
+    <string name="setup_known">Your watch is ready. No code needed.</string>
+    <string name="setup_permission">Android needs your permission to find the watch on this network.</string>
+    <string name="setup_allow">Allow</string>
+    <string name="setup_manual">Watch not found? Type its address</string>
+    <string name="setup_manual_hide">Hide address fields</string>
+    <string name="setup_pair_address">Address on the Pair new device screen</string>
+    <string name="setup_debug_port">Port on the Wireless debugging screen</string>
+    <string name="setup_debug_port_hint">The last five digits of the address there. It is not the pairing port.</string>
+
+    <string name="work_pairing">Pairing with the watch…</string>
+    <string name="work_connecting">Connecting…</string>
+    <string name="work_installing">Installing T3 Watch…</string>
+    <string name="work_finishing">Finishing…</string>
+    <string name="work_hint">Keep the watch awake and close to this phone.</string>
+    <string name="done_title">T3 Watch is on your watch</string>
+    <string name="done_hint">Wireless debugging is off again. You can turn off the hotspot.</string>
+    <string name="done_next">Pair with T3 Code</string>
+
+    <string name="fail_no_watch">No watch found. Open Pair new device on the watch and keep its screen on.</string>
+    <string name="fail_no_port">Paired, but the watch\'s connection port was not found. Type the port from the Wireless debugging screen below and install again; you do not need a code.</string>
+    <string name="fail_address">Type the address like 192.168.43.12:37251.</string>
+    <string name="fail_code">That code does not match. Type the six digits the watch shows now.</string>
+    <string name="fail_not_paired">The watch does not know this phone. Open Pair new device on the watch and type the code.</string>
+    <string name="fail_unreachable">The watch did not answer. Check that it is on the same Wi-Fi or hotspot and that its screen is on.</string>
+    <string name="fail_not_a_watch">That device is not a watch, so nothing was installed.</string>
+    <string name="fail_signature">The watch has a T3 Watch from another source. Replace it? You then pair it with T3 Code again.</string>
+    <string name="fail_replace">Replace</string>
+    <string name="fail_space">The watch has too little free space.</string>
+    <string name="fail_other">The install stopped: %1$s</string>
+
+    <string name="alerts_title">Alerts at once</string>
+    <string name="alerts_why">T3 Watch checks for news every half hour. Let it notice when T3 Code alerts you on this phone, and the watch buzzes right away.</string>
+    <string name="alerts_privacy">Android calls this notification access. T3 Watch only checks whether T3 Code sent something. It does not read, keep or send what any notification says.</string>
+    <string name="alerts_allow">Allow notification access</string>
+    <string name="alerts_restricted">Switch greyed out? Open this app\'s App info, tap the three dots and choose Allow restricted settings. Then try again.</string>
+    <string name="alerts_on">On. When T3 Code alerts this phone, the watch looks what is new and lets you answer.</string>
+    <string name="alerts_double">Two buzzes for the same thing? Turn off T3 Code in Galaxy Wearable → Watch settings → Notifications.</string>
+    <string name="alerts_settings">Notification access</string>
+</resources>

@@ -21,6 +21,8 @@ sealed interface MarkdownBlock {
     data class Code(val text: String) : MarkdownBlock
     data class TableRow(val cells: List<List<InlineSpan>>, val header: Boolean) : MarkdownBlock
     data object Rule : MarkdownBlock
+    /** An embedded picture or video, on its own line even when the text has it inside a sentence. */
+    data class Picture(val label: String, val source: MediaSource, val video: Boolean) : MarkdownBlock
 }
 
 /**
@@ -44,9 +46,9 @@ object Markdown {
         var tableRows = 0
 
         fun flush() {
-            if (paragraph.isNotBlank()) blocks += MarkdownBlock.Paragraph(inline(paragraph.toString().trim()))
+            if (paragraph.isNotBlank()) blocks += withPictures(paragraph.toString()) { MarkdownBlock.Paragraph(it) }
             paragraph.clear()
-            listItem?.let { (depth, marker, body) -> blocks += MarkdownBlock.ListItem(depth, marker, inline(body.toString().trim())) }
+            listItem?.let { (depth, marker, body) -> blocks += withPictures(body.toString()) { MarkdownBlock.ListItem(depth, marker, it) } }
             listItem = null
             quote?.let { if (it.isNotBlank()) blocks += MarkdownBlock.Quote(inline(it.toString().trim())) }
             quote = null
@@ -137,49 +139,131 @@ object Markdown {
         return blocks
     }
 
-    /** Inline code first (its content stays literal), then links, then emphasis. */
-    fun inline(text: String): List<InlineSpan> {
-        val out = mutableListOf<InlineSpan>()
-        var rest = text
-        val code = Regex("`+([^`]+?)`+")
-        while (true) {
-            val m = code.find(rest) ?: break
-            out += emphasis(links(rest.substring(0, m.range.first)))
-            out += InlineSpan(m.groupValues[1], code = true)
-            rest = rest.substring(m.range.last + 1)
-        }
-        out += emphasis(links(rest))
-        return merge(out.filter { it.text.isNotEmpty() })
-    }
-
+    // While emphasis is read, each code span and link stands in the text as one private-use character,
+    // so `**bold with `code` inside**` is bold as a whole and markers inside code stay literal.
+    private const val FIRST_HELD = '\uE000'
+    private const val LAST_HELD = '\uF8FF'
+    private val InlineCode = Regex("`+([^`]+?)`+")
     private val Link = Regex("""!?\[([^\]]*)]\(([^)\s]*)(?:\s+"[^"]*")?\)""")
 
-    private fun links(text: String): List<InlineSpan> {
-        val out = mutableListOf<InlineSpan>()
+    /** Bare `https://…` addresses in plain text become links, as GitHub-flavoured Markdown does. */
+    private val BareUrl = Regex("""https?://[^\s<>()`\uE000-\uF8FF]+[^\s<>()`.,;:!?'"*\uE000-\uF8FF]""")
+
+    /** `![alt](target)`, alone or as the face of a link; the target may be `<in brackets>` to hold spaces. */
+    private const val TARGET = """\(\s*(<[^>\n]+>|[^)\s]+)(?:\s+"[^"]*")?\s*\)"""
+    private val Embed = Regex("""\[!\[([^\]]*)]$TARGET]\([^)]*\)|!\[([^\]]*)]$TARGET""")
+
+    /** Splits [text] around the pictures in it. */
+    private fun withPictures(text: String, block: (List<InlineSpan>) -> MarkdownBlock): List<MarkdownBlock> {
+        val code = InlineCode.findAll(text).map { it.range }.toList()
+        val out = mutableListOf<MarkdownBlock>()
         var last = 0
-        for (m in Link.findAll(text)) {
-            if (m.range.first > last) out += InlineSpan(text.substring(last, m.range.first))
-            out += InlineSpan(m.groupValues[1].ifEmpty { m.groupValues[2] }, link = true, url = m.groupValues[2].ifEmpty { null })
-            last = m.range.last + 1
+        fun text(until: Int) {
+            val part = text.substring(last, until).trim()
+            if (part.isNotEmpty()) out += block(inline(part))
         }
-        if (last < text.length) out += InlineSpan(text.substring(last))
-        return out.flatMap(::autolinks)
+        for (match in Embed.findAll(text)) {
+            if (code.any { match.range.first in it }) continue
+            val (linkedAlt, linkedTarget, alt, target) = match.destructured
+            val source = Media.source(linkedTarget.ifEmpty { target }, embedded = true) ?: continue
+            text(match.range.first)
+            out += MarkdownBlock.Picture(Media.label(linkedAlt.ifEmpty { alt }, source), source, Media.isVideo(source))
+            last = match.range.last + 1
+        }
+        text(text.length)
+        return out
     }
 
-    private val BareUrl = Regex("""https?://[^\s<>()`]+[^\s<>()`.,;:!?'"]""")
-
-    /** Bare `https://…` addresses in plain text become links, as GitHub-flavoured Markdown does. */
-    private fun autolinks(span: InlineSpan): List<InlineSpan> {
-        if (span.link || span.code) return listOf(span)
-        val out = mutableListOf<InlineSpan>()
-        var last = 0
-        for (m in BareUrl.findAll(span.text)) {
-            if (m.range.first > last) out += span.copy(text = span.text.substring(last, m.range.first))
-            out += span.copy(text = m.value, link = true, url = m.value)
-            last = m.range.last + 1
+    /**
+     * The start of a long answer, about [limit] characters cut at a word, or null when the whole answer is
+     * short enough to show. A watch screen holds some 190 characters.
+     */
+    fun preview(blocks: List<MarkdownBlock>, limit: Int = 260): List<MarkdownBlock>? {
+        if (blocks.sumOf(::length) <= limit * 2) return null
+        val out = mutableListOf<MarkdownBlock>()
+        var used = 0
+        for (block in blocks) {
+            val size = length(block)
+            if (used + size > limit) {
+                if (limit - used >= 60) shorten(block, limit - used)?.let { out += it }
+                break
+            }
+            out += block
+            used += size
         }
-        if (last < span.text.length) out += span.copy(text = span.text.substring(last))
-        return out
+        while (out.lastOrNull().let { it is MarkdownBlock.Heading || it is MarkdownBlock.Rule }) out.removeLast()
+        return out.ifEmpty { null }
+    }
+
+    /** A picture takes the room of a few lines. */
+    private fun length(block: MarkdownBlock): Int = when (block) {
+        is MarkdownBlock.Paragraph -> plain(block.spans).length
+        is MarkdownBlock.Heading -> plain(block.spans).length
+        is MarkdownBlock.ListItem -> plain(block.spans).length
+        is MarkdownBlock.Quote -> plain(block.spans).length
+        is MarkdownBlock.Code -> block.text.length
+        is MarkdownBlock.TableRow -> block.cells.sumOf { plain(it).length }
+        is MarkdownBlock.Picture -> 120
+        MarkdownBlock.Rule -> 0
+    }
+
+    private fun shorten(block: MarkdownBlock, room: Int): MarkdownBlock? = when (block) {
+        is MarkdownBlock.Paragraph -> MarkdownBlock.Paragraph(shorten(block.spans, room))
+        is MarkdownBlock.ListItem -> block.copy(spans = shorten(block.spans, room))
+        is MarkdownBlock.Quote -> MarkdownBlock.Quote(shorten(block.spans, room))
+        else -> null
+    }
+
+    private fun shorten(spans: List<InlineSpan>, room: Int): List<InlineSpan> {
+        val out = mutableListOf<InlineSpan>()
+        var left = room
+        for (span in spans) {
+            if (span.text.length <= left) {
+                out += span
+                left -= span.text.length
+                continue
+            }
+            val cut = span.text.take(left)
+            out += span.copy(text = if (' ' in cut) cut.substringBeforeLast(' ') else if (out.isEmpty()) cut else "")
+            break
+        }
+        while (out.size > 1 && out.last().text.isBlank()) out.removeLast()
+        return out.dropLast(1) + out.takeLast(1).map { it.copy(text = it.text.trimEnd() + "…") }
+    }
+
+    fun inline(text: String): List<InlineSpan> {
+        val held = mutableListOf<InlineSpan>()
+        fun Regex.hold(source: String, span: (MatchResult) -> InlineSpan) = replace(source) { match ->
+            if (FIRST_HELD + held.size > LAST_HELD) return@replace match.value
+            held += span(match)
+            (FIRST_HELD + held.lastIndex).toString()
+        }
+        fun release(span: InlineSpan): List<InlineSpan> {
+            val out = mutableListOf<InlineSpan>()
+            var last = 0
+            span.text.forEachIndexed { i, char ->
+                val inner = if (char in FIRST_HELD..LAST_HELD) held[char - FIRST_HELD] else return@forEachIndexed
+                out += span.copy(text = span.text.substring(last, i))
+                val parts = if (inner.code) listOf(inner) else emphasis(listOf(InlineSpan(inner.text))).flatMap(::release)
+                parts.mapTo(out) {
+                    it.copy(
+                        bold = it.bold || span.bold,
+                        italic = it.italic || span.italic,
+                        strike = it.strike || span.strike,
+                        link = it.link || inner.link || span.link,
+                        url = it.url ?: inner.url ?: span.url,
+                    )
+                }
+                last = i + 1
+            }
+            return out + span.copy(text = span.text.substring(last))
+        }
+
+        var rest = text.filterNot { it in FIRST_HELD..LAST_HELD }
+        rest = InlineCode.hold(rest) { InlineSpan(it.groupValues[1], code = true) }
+        rest = Link.hold(rest) { InlineSpan(it.groupValues[1].ifEmpty { it.groupValues[2] }, link = true, url = it.groupValues[2].ifEmpty { null }) }
+        rest = BareUrl.hold(rest) { InlineSpan(it.value, link = true, url = it.value) }
+        return merge(emphasis(listOf(InlineSpan(rest))).flatMap(::release).filter { it.text.isNotEmpty() })
     }
 
     private val Emphasis = listOf(
@@ -192,7 +276,6 @@ object Markdown {
 
     private fun emphasis(spans: List<InlineSpan>): List<InlineSpan> = Emphasis.fold(spans) { acc, (regex, style) ->
         acc.flatMap { span ->
-            if (span.code || span.link) return@flatMap listOf(span)
             val parts = mutableListOf<InlineSpan>()
             var last = 0
             for (m in regex.findAll(span.text)) {

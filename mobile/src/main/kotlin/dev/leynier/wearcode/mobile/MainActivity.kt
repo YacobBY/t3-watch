@@ -3,9 +3,12 @@ package dev.leynier.wearcode.mobile
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -50,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,15 +66,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.gms.wearable.Node
 import dev.leynier.wearcode.core.auth.PairingInput
 import dev.leynier.wearcode.core.auth.PairingParseResult
 import dev.leynier.wearcode.core.sync.PairResult
+import dev.leynier.wearcode.core.sync.WatchApp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val link by lazy { WatchLink(this) }
     private val sharedText = mutableStateOf<String?>(null)
+    private val installModel by viewModels<InstallModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -79,7 +89,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = wearCodeColors(isSystemInDarkTheme())) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    PairScreen(link, sharedText.value) { sharedText.value = null }
+                    var installing by rememberSaveable { mutableStateOf(false) }
+                    if (installing) {
+                        InstallScreen(installModel) { installing = false }
+                    } else {
+                        PairScreen(link, sharedText.value, onInstall = { installing = true }) { sharedText.value = null }
+                    }
                 }
             }
         }
@@ -106,9 +121,9 @@ class MainActivity : ComponentActivity() {
 
 /** Wear Code's own palette (the watch app's): a deep violet dial, lilac actions, an amber accent. */
 private val Accent = Color(0xFFFFB74D)
-private val Success = Color(0xFF81C995)
+internal val Success = Color(0xFF81C995)
 
-private fun wearCodeColors(dark: Boolean): ColorScheme = if (dark) {
+internal fun wearCodeColors(dark: Boolean): ColorScheme = if (dark) {
     darkColorScheme(
         primary = Color(0xFFD0BCFF), onPrimary = Color(0xFF381E72),
         secondary = Accent, onSecondary = Color(0xFF2B1700),
@@ -138,8 +153,12 @@ private sealed interface Status {
 }
 
 @Composable
-private fun PairScreen(link: WatchLink, shared: String?, onSharedConsumed: () -> Unit) {
+private fun PairScreen(link: WatchLink, shared: String?, onInstall: () -> Unit, onSharedConsumed: () -> Unit) {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current
+    val updates = remember { WatchUpdates(context) }
+    val bundled = remember { BundledWatchApp(context) }
+    var watchApps by remember { mutableStateOf(emptyMap<String, WatchApp>()) }
     val scope = rememberCoroutineScope()
     var watches by remember { mutableStateOf<Watches?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
@@ -154,6 +173,7 @@ private fun PairScreen(link: WatchLink, shared: String?, onSharedConsumed: () ->
 
     suspend fun refresh() {
         val found = link.watches()
+        watchApps = runCatching { updates.watchApps() }.getOrDefault(emptyMap())
         watches = found
         if (selected == null || found.withApp.none { it.id == selected }) selected = found.withApp.firstOrNull()?.id
     }
@@ -183,7 +203,27 @@ private fun PairScreen(link: WatchLink, shared: String?, onSharedConsumed: () ->
         scanning = true
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    fun paste() {
+        val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+        if (clip.isNullOrEmpty()) {
+            status = Status.Failed(errors.emptyClipboard)
+        } else {
+            address = clip
+            code = ""
+            send(clip, null)
+        }
+    }
+
+    // The watch may connect, finish an install or report an update at any moment.
+    LaunchedEffect(lifecycle) {
+        lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch { runCatching { updates.sync() } }
+            while (true) {
+                refresh()
+                delay(4_000)
+            }
+        }
+    }
     LaunchedEffect(shared, watches) {
         if (shared != null && watches != null) {
             address = shared
@@ -227,7 +267,7 @@ private fun PairScreen(link: WatchLink, shared: String?, onSharedConsumed: () ->
                     when {
                         found == null -> Text(stringResource(R.string.watch_searching), style = MaterialTheme.typography.titleMedium)
                         found.withApp.isEmpty() && found.connected.isEmpty() -> Text(stringResource(R.string.watch_none), style = MaterialTheme.typography.titleMedium)
-                        found.withApp.isEmpty() -> Text(stringResource(R.string.watch_no_app, found.connected.joinToString { it.displayName }), style = MaterialTheme.typography.titleMedium)
+                        found.withApp.isEmpty() -> Text(found.connected.joinToString { it.displayName }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         found.withApp.size == 1 -> Text(found.withApp.single().displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         else -> Text(stringResource(R.string.watch_choose), style = MaterialTheme.typography.titleMedium)
                     }
@@ -239,12 +279,22 @@ private fun PairScreen(link: WatchLink, shared: String?, onSharedConsumed: () ->
                 Spacer(Modifier.height(8.dp))
                 found.withApp.forEach { node -> WatchRow(node, node.id == selected) { selected = node.id } }
             }
-            if (found != null && !ready) {
-                TextButton(onClick = { watches = null; scope.launch { refresh() } }) { Text(stringResource(R.string.refresh)) }
+            if (found != null) {
+                Spacer(Modifier.height(12.dp))
+                if (ready) {
+                    VersionLine(watchApps[selected], bundled, onInstall) { scope.launch { runCatching { updates.sync(again = true) } } }
+                } else {
+                    Text(stringResource(R.string.install_missing), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.install_missing_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = onInstall, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).height(56.dp)) {
+                        Text(stringResource(R.string.install_on_watch), style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(stringResource(R.string.install_no_link), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
 
-        Panel {
+        if (ready) Panel {
             Text(stringResource(R.string.pair_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
             Step(1, stringResource(R.string.step_open))
@@ -261,6 +311,12 @@ private fun PairScreen(link: WatchLink, shared: String?, onSharedConsumed: () ->
                 Spacer(Modifier.width(10.dp))
                 Text(stringResource(R.string.scan_qr), style = MaterialTheme.typography.titleMedium)
             }
+            OutlinedButton(
+                onClick = ::paste,
+                enabled = status != Status.Sending,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(56.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text(stringResource(R.string.paste_link), style = MaterialTheme.typography.titleMedium) }
             TextButton(onClick = { manual = !manual }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text(stringResource(if (manual) R.string.hide_manual else R.string.or_manual))
             }
@@ -286,30 +342,55 @@ private fun PairScreen(link: WatchLink, shared: String?, onSharedConsumed: () ->
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-                                if (!clip.isNullOrBlank()) address = clip.trim()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                        ) { Text(stringResource(R.string.paste)) }
-                        Button(
-                            onClick = { send(address, code) },
-                            enabled = status != Status.Sending && address.isNotBlank(),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        ) { Text(stringResource(R.string.send_to_watch)) }
-                    }
+                    Button(
+                        onClick = { send(address, code) },
+                        enabled = status != Status.Sending && address.isNotBlank(),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.send_to_watch)) }
                 }
             }
         }
 
+        if (ready) AlertsPanel()
+
         ResultCard(status, onRetry = { status = Status.Idle; scan() })
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
+        if (ready) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
             Icon(painterResource(R.drawable.ic_lock), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
             Text(stringResource(R.string.security_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Alerts on the watch work without this, up to half an hour late; with it they come at once. */
+@Composable
+internal fun AlertsPanel() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(T3CodeAlerts.enabled(context)) }
+    LifecycleResumeEffect(Unit) {
+        enabled = T3CodeAlerts.enabled(context)
+        onPauseOrDispose { }
+    }
+    val open = {
+        runCatching { context.startActivity(T3CodeAlerts.settings(context)) }
+            .recoverCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+    }
+    Panel {
+        Text(stringResource(R.string.alerts_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(if (enabled) R.string.alerts_on else R.string.alerts_why), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(if (enabled) R.string.alerts_double else R.string.alerts_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (enabled) {
+            TextButton(onClick = { open() }) { Text(stringResource(R.string.alerts_settings)) }
+        } else {
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { open() }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Text(stringResource(R.string.alerts_allow), style = MaterialTheme.typography.titleMedium)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.alerts_restricted), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -330,8 +411,28 @@ private fun Header() {
     }
 }
 
+/** Which version the watch runs, and what to do when the newer one does not get there. */
 @Composable
-private fun Panel(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun VersionLine(watch: WatchApp?, bundled: BundledWatchApp, onInstall: () -> Unit, onRetry: () -> Unit) {
+    val current = watch == null || watch.versionCode >= bundled.versionCode
+    val problem = watch?.problem.takeIf { !current }
+    val text = when {
+        watch == null -> null
+        current -> stringResource(R.string.watch_version_current, watch.versionName)
+        problem == null -> stringResource(R.string.watch_version_updating, watch.versionName, bundled.versionName)
+        problem == WatchApp.PROBLEM_CONFIRM -> stringResource(R.string.watch_version_confirm, bundled.versionName)
+        problem == WatchApp.PROBLEM_PERMISSION -> stringResource(R.string.watch_version_permission)
+        else -> stringResource(R.string.watch_version_failed, problem)
+    }
+    if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (problem != null && problem != WatchApp.PROBLEM_PERMISSION) TextButton(onClick = onRetry) { Text(stringResource(R.string.watch_try_again)) }
+        TextButton(onClick = onInstall) { Text(stringResource(R.string.install_again)) }
+    }
+}
+
+@Composable
+internal fun Panel(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -375,7 +476,12 @@ private fun StatusPill(watches: Watches?) {
 }
 
 @Composable
-private fun Step(number: Int, text: String) {
+private fun Step(number: Int, text: String) = StepRow(number) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+}
+
+@Composable
+internal fun StepRow(number: Int, content: @Composable () -> Unit) {
     Row(Modifier.padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
         Box(
             Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -383,7 +489,7 @@ private fun Step(number: Int, text: String) {
         ) {
             Text(number.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
         }
-        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+        content()
     }
 }
 
@@ -455,6 +561,7 @@ private data class PairErrors(
     val approval: String,
     val noAnswer: String,
     val localNetwork: String,
+    val emptyClipboard: String,
     val other: String,
 ) {
     fun of(result: PairResult): String = when (result.error) {
@@ -482,6 +589,7 @@ private data class PairErrors(
             approval = stringResource(R.string.error_approval),
             noAnswer = stringResource(R.string.error_no_answer),
             localNetwork = stringResource(R.string.error_local_network),
+            emptyClipboard = stringResource(R.string.paste_empty),
             other = stringResource(R.string.error_other),
         )
     }

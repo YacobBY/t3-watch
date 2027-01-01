@@ -19,6 +19,8 @@ data class ThreadItem(
     val subagentRequests: List<SubagentRequest>,
 ) {
     val id: String get() = row.id
+    /** It ended, well or not, and nobody has looked at the result yet. */
+    val isUnread: Boolean get() = row.hasUnseenResult && (status == ThreadStatus.Ready || status == ThreadStatus.Failed || status == ThreadStatus.Limited)
     /** Every request the user could answer from this thread's view, own first. */
     val requests: List<Pair<String, PendingRequestSummary>>
         get() = listOfNotNull(row.pendingRequest?.let { row.id to it }) + subagentRequests.map { it.childThreadId to it.request }
@@ -43,7 +45,7 @@ object ThreadList {
         val runtime = row.runtimeStatus
         return when {
             row.pendingRequest?.isApproval == true || subagentRequests.any { it.request.isApproval } -> ThreadStatus.Approval
-            row.pendingRequest?.isUserInput == true || subagentRequests.any { it.request.isUserInput } -> ThreadStatus.Input
+            row.pendingRequest?.isUserInput == true || row.waitsOnUserAction || subagentRequests.any { it.request.isUserInput } -> ThreadStatus.Input
             row.pendingGuestMessageCount > 0 -> ThreadStatus.GuestRequest
             runtime == "running" && row.blockedOnThreadWait -> ThreadStatus.BlockedOnThread
             runtime in WORKING -> ThreadStatus.Working
@@ -129,6 +131,23 @@ object ThreadList {
             ),
             olderSettledCount = state.olderSettledCount,
         )
+    }
+
+    /**
+     * The watch's first page, answering "does anything need me?": what waits for the user (from any
+     * active shelf), then results nobody read yet, running agents, pinned threads and the rest. Each keeps its shelf's order.
+     */
+    fun inbox(threads: SectionedThreads): List<ThreadItem> {
+        val shelves = listOf(ThreadSection.Working, ThreadSection.Pinned, ThreadSection.Done).flatMap { threads[it] }
+        return shelves.sortedBy { item ->
+            when {
+                item.status.needsAttention -> 0
+                item.isUnread -> 1
+                isWorking(item) -> 2
+                item.row.pinnedAt != null -> 3
+                else -> 4
+            }
+        }
     }
 
     /** Everything in the active shelves (not snoozed or settled), most urgent first; feeds the Tile. */

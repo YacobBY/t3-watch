@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="watch_title">Relógio</string>
     <string name="watch_searching">Procurando seu relógio…</string>
     <string name="watch_none">Nenhum relógio está conectado a este celular.</string>
-    <string name="watch_no_app">Instale o Wear Code no seu relógio (%1$s).</string>
+    <string name="watch_no_app">Instale o T3 Watch no seu relógio (%1$s).</string>
     <string name="watch_far">fora de alcance</string>
     <string name="refresh">Atualizar</string>
     <string name="scan_qr">Escanear QR de pareamento</string>
@@ -15,12 +15,12 @@
     <string name="paste">Colar</string>
     <string name="send_to_watch">Enviar ao relógio</string>
     <string name="sending">Pareando no relógio…</string>
-    <string name="error_no_watch">Nenhum relógio com o Wear Code foi encontrado.</string>
+    <string name="error_no_watch">Nenhum relógio com o T3 Watch foi encontrado.</string>
     <string name="error_address">Esse endereço não é válido ou pertence a outro servidor.</string>
     <string name="error_missing_code">Digite o código de pareamento ou use o link de pareamento completo.</string>
     <string name="error_code">O código expirou, já foi usado ou está errado. Crie um novo.</string>
     <string name="error_scope">Esse link de pareamento não permite ler e operar threads.</string>
-    <string name="error_incompatible">O servidor precisa de outra versão do Wear Code.</string>
+    <string name="error_incompatible">O servidor precisa de outra versão do T3 Watch.</string>
     <string name="error_network">O relógio não conseguiu acessar o servidor.</string>
     <string name="error_approval">Aprove este dispositivo no host primeiro.</string>
     <string name="error_no_answer">O relógio não respondeu. Mantenha-o por perto e tente de novo.</string>
@@ -38,12 +38,12 @@
     <string name="hide_manual">Ocultar entrada manual</string>
     <string name="sending_hint">O relógio está resgatando o código com seu servidor.</string>
     <string name="paired_title">Pareado com %1$s</string>
-    <string name="paired_hint">Abra o Wear Code no seu relógio.</string>
+    <string name="paired_hint">Abra o T3 Watch no seu relógio.</string>
     <string name="retry">Escanear de novo</string>
     <string name="security_note">O relógio resgata o código sozinho; a sessão dele nunca passa por este celular.</string>
     <string name="scanner_hint">Aponte a câmera para o QR de pareamento no T3 Code</string>
     <string name="cancel">Cancelar</string>
     <string name="error_camera">É preciso permissão da câmera para escanear. Você também pode colar o link.</string>
     <string name="error_scanner">Não foi possível iniciar o leitor (%1$s). Cole o link.</string>
-    <string name="error_local_network">Abra o Wear Code no relógio e permita o acesso a dispositivos na rede local; depois, escaneie de novo.</string>
+    <string name="error_local_network">Abra o T3 Watch no relógio e permita o acesso a dispositivos na rede local; depois, escaneie de novo.</string>
 </resources>

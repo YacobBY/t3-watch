@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="watch_title">Часы</string>
     <string name="watch_searching">Ищем ваши часы…</string>
     <string name="watch_none">К этому телефону не подключены часы.</string>
-    <string name="watch_no_app">Установите Wear Code на часы (%1$s).</string>
+    <string name="watch_no_app">Установите T3 Watch на часы (%1$s).</string>
     <string name="watch_far">не рядом</string>
     <string name="refresh">Обновить</string>
     <string name="scan_qr">Сканировать QR сопряжения</string>
@@ -15,12 +15,12 @@
     <string name="paste">Вставить</string>
     <string name="send_to_watch">Отправить на часы</string>
     <string name="sending">Сопряжение на часах…</string>
-    <string name="error_no_watch">Часы с Wear Code не найдены.</string>
+    <string name="error_no_watch">Часы с T3 Watch не найдены.</string>
     <string name="error_address">Адрес недопустим или принадлежит другому серверу.</string>
     <string name="error_missing_code">Введите код сопряжения или используйте ссылку сопряжения целиком.</string>
     <string name="error_code">Код истёк, уже использован или неверен. Создайте новый.</string>
     <string name="error_scope">Эта ссылка сопряжения не даёт права читать треды и управлять ими.</string>
-    <string name="error_incompatible">Серверу нужна другая версия Wear Code.</string>
+    <string name="error_incompatible">Серверу нужна другая версия T3 Watch.</string>
     <string name="error_network">Часам не удалось связаться с сервером.</string>
     <string name="error_approval">Сначала одобрите это устройство на хосте.</string>
     <string name="error_no_answer">Часы не ответили. Держите их рядом и повторите попытку.</string>
@@ -38,12 +38,12 @@
     <string name="hide_manual">Скрыть ручной ввод</string>
     <string name="sending_hint">Часы активируют код на вашем сервере.</string>
     <string name="paired_title">Подключено к %1$s</string>
-    <string name="paired_hint">Откройте Wear Code на часах.</string>
+    <string name="paired_hint">Откройте T3 Watch на часах.</string>
     <string name="retry">Сканировать снова</string>
     <string name="security_note">Часы сами активируют код; их сессия никогда не проходит через этот телефон.</string>
     <string name="scanner_hint">Наведите камеру на QR сопряжения в T3 Code</string>
     <string name="cancel">Отмена</string>
     <string name="error_camera">Для сканирования нужен доступ к камере. Можно также вставить ссылку.</string>
     <string name="error_scanner">Не удалось запустить сканер (%1$s). Вставьте ссылку.</string>
-    <string name="error_local_network">Откройте Wear Code на часах, разрешите доступ к устройствам в локальной сети и отсканируйте снова.</string>
+    <string name="error_local_network">Откройте T3 Watch на часах, разрешите доступ к устройствам в локальной сети и отсканируйте снова.</string>
 </resources>

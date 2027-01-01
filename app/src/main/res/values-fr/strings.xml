@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="tile_label">Agents</string>
     <string name="complication_label">Agents en attente</string>
     <string name="welcome_title">Connecter un serveur</string>
@@ -25,6 +25,7 @@
     <string name="new_task">Nouveau fil</string>
     <string name="servers">Serveurs</string>
     <string name="no_threads">Rien ne requiert votre attention.</string>
+    <string name="all_quiet">Tout est calme</string>
     <string name="waiting_for_data">Chargement des fils…</string>
     <string name="conn_live">En ligne</string>
     <string name="conn_connecting">Connexion…</string>
@@ -104,7 +105,7 @@
     <string name="tile_working">en cours</string>
     <string name="tile_no_data">Ouvrez l\'app pour vous connecter</string>
     <string name="just_now">À l\'instant</string>
-    <string name="pair_from_phone">Plus simple : ouvrez Wear Code sur votre téléphone et scannez le QR d\'appairage.</string>
+    <string name="pair_from_phone">Plus simple : ouvrez T3 Watch sur votre téléphone et scannez le QR d\'appairage.</string>
     <string name="settings">Réglages</string>
     <string name="section_needs">Pour vous</string>
     <string name="section_working">En cours</string>
@@ -220,7 +221,7 @@
         <item quantity="other">%1$d actifs</item>
     </plurals>
     <string name="on_machine">sur %1$s</string>
-    <string name="pair_more_machines">Associez d’autres machines à la montre (Wear Code sur le téléphone) pour y lancer des fils.</string>
+    <string name="pair_more_machines">Associez d’autres machines à la montre (T3 Watch sur le téléphone) pour y lancer des fils.</string>
     <string name="open_in_browser">Ouvrir dans %1$s</string>
     <string name="loading_thread">Chargement du fil…</string>
     <string name="loading_threads">Chargement des fils…</string>
@@ -228,4 +229,26 @@
     <string name="loading_voice">Vérification de la voix…</string>
     <string name="loading_projects">Chargement des projets…</string>
     <string name="loading_subagents">Chargement des sous-agents…</string>
+
+    <!-- Alerts, unread results and pictures -->
+    <string name="alerts">Alertes</string>
+    <string name="alerts_setting">Alertes sur la montre</string>
+    <string name="alerts_all">Toutes</string>
+    <string name="alerts_needed">Seulement si on a besoin de moi</string>
+    <string name="alerts_off">Désactivées</string>
+    <string name="alerts_allow">Touchez pour autoriser</string>
+    <string name="alerts_finished">Terminés</string>
+    <string name="alert_answer">Répondre</string>
+    <string name="section_unread">Nouveau</string>
+    <string name="unread">Nouveau</string>
+    <string name="read_all">Tout lire</string>
+    <string name="confirm_stop">Arrêter l\'agent ?</string>
+    <string name="picture">Image</string>
+    <string name="video">Vidéo</string>
+    <string name="loading_picture">Chargement de l\'image…</string>
+    <string name="picture_load">Touchez pour charger (%1$s)</string>
+    <string name="picture_failed">Impossible de charger l\'image.</string>
+    <string name="picture_no_access">Réappairez pour la voir</string>
+    <string name="picture_no_access_hint">La montre ne peut pas encore ouvrir les fichiers de votre ordinateur. Créez un nouveau lien d\'appairage dans T3 Code et réappairez.</string>
+    <string name="video_on_phone">Les vidéos se lisent sur le téléphone.</string>
 </resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: stands in for the phone, which no emulator can be paired with from a script.
+     adb shell am broadcast -n io.github.yacobby.t3watch.dev/dev.leynier.wearcode.alerts.LookNowReceiver -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".alerts.LookNowReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

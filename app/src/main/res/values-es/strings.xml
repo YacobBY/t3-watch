@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wear Code</string>
+    <string name="app_name">T3 Watch</string>
     <string name="tile_label">Agentes</string>
     <string name="complication_label">Agentes en espera</string>
 
@@ -27,6 +27,7 @@
     <string name="new_task">Nuevo hilo</string>
     <string name="servers">Servidores</string>
     <string name="no_threads">Nada te necesita ahora.</string>
+    <string name="all_quiet">Todo en calma</string>
     <string name="waiting_for_data">Cargando hilos…</string>
 
     <string name="conn_live">En vivo</string>
@@ -116,7 +117,7 @@
     <string name="tile_working">trabajan</string>
     <string name="tile_no_data">Abre la app para conectar</string>
     <string name="just_now">Justo ahora</string>
-    <string name="pair_from_phone">Más fácil: abre Wear Code en el teléfono y escanea el QR de emparejamiento.</string>
+    <string name="pair_from_phone">Más fácil: abre T3 Watch en el teléfono y escanea el QR de emparejamiento.</string>
     <string name="settings">Ajustes</string>
     <string name="section_needs">Te necesitan</string>
     <string name="section_working">Trabajando / esperando</string>
@@ -230,7 +231,7 @@
         <item quantity="other">%1$d activos</item>
     </plurals>
     <string name="on_machine">en %1$s</string>
-    <string name="pair_more_machines">Empareja más máquinas con el reloj (Wear Code en el teléfono) para correr hilos en ellas.</string>
+    <string name="pair_more_machines">Empareja más máquinas con el reloj (T3 Watch en el teléfono) para correr hilos en ellas.</string>
     <string name="open_in_browser">Abrir en %1$s</string>
     <string name="loading_thread">Cargando hilo…</string>
     <string name="loading_threads">Cargando hilos…</string>
@@ -238,4 +239,26 @@
     <string name="loading_voice">Comprobando la voz…</string>
     <string name="loading_projects">Cargando proyectos…</string>
     <string name="loading_subagents">Cargando subagentes…</string>
+
+    <!-- Alerts, unread results and pictures -->
+    <string name="alerts">Avisos</string>
+    <string name="alerts_setting">Avisos en el reloj</string>
+    <string name="alerts_all">Todos</string>
+    <string name="alerts_needed">Solo cuando me necesitan</string>
+    <string name="alerts_off">Desactivados</string>
+    <string name="alerts_allow">Toca para permitirlos</string>
+    <string name="alerts_finished">Terminados</string>
+    <string name="alert_answer">Responder</string>
+    <string name="section_unread">Nuevos</string>
+    <string name="unread">Nuevo</string>
+    <string name="read_all">Leer todo</string>
+    <string name="confirm_stop">¿Detener el agente?</string>
+    <string name="picture">Imagen</string>
+    <string name="video">Vídeo</string>
+    <string name="loading_picture">Cargando imagen…</string>
+    <string name="picture_load">Toca para cargar (%1$s)</string>
+    <string name="picture_failed">No se pudo cargar la imagen.</string>
+    <string name="picture_no_access">Empareja de nuevo para verla</string>
+    <string name="picture_no_access_hint">El reloj aún no puede abrir archivos de tu ordenador. Crea un enlace de emparejamiento nuevo en T3 Code y empareja otra vez.</string>
+    <string name="video_on_phone">Los vídeos se ven en el teléfono.</string>
 </resources>

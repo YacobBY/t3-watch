@@ -15,18 +15,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.CircularProgressIndicator
-import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.Text
@@ -41,6 +44,8 @@ import dev.leynier.wearcode.core.domain.ModelChoice
 import dev.leynier.wearcode.core.domain.NewTask
 import dev.leynier.wearcode.core.domain.ProjectRow
 import dev.leynier.wearcode.repository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The dictated text survives the hop from the system input to the confirmation screen. */
 object NewTaskDraft {
@@ -113,8 +118,9 @@ fun NewTaskProjectScreen(nav: NavHostController, environmentId: String) {
     }
     ScreenList {
         item { ListHeader { Text(stringResource(R.string.choose_project)) } }
-        // Where the thread will run; tap to pick another paired machine.
-        item(key = "machine") {
+        // Where the thread will run; tap to pick another paired machine. With one machine there is no
+        // choice, and on a 40 mm screen the row would push the first project off the screen.
+        if (environments.size > 1) item(key = "machine") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CompactButton(
                     onClick = { nav.navigate(Routes.PICK_MACHINE) },
@@ -123,7 +129,10 @@ fun NewTaskProjectScreen(nav: NavHostController, environmentId: String) {
                 )
             }
         }
-        // Always first, as in T3 Code: a thread that is not tied to any repository.
+        // The projects used last are the likely ones, so they come before the search and the rest.
+        val recent = if (query.isBlank()) projects.take(RECENT_PROJECTS) else emptyList()
+        for (project in recent) item(key = project.id) { ProjectButton(project.title) { choose(project.id) } }
+        // A thread that is not tied to any repository.
         if (scratchRoot != null) {
             item(key = "scratch") {
                 FilledTonalButton(
@@ -153,16 +162,18 @@ fun NewTaskProjectScreen(nav: NavHostController, environmentId: String) {
         else if (projects.isEmpty()) {
             item { Text(stringResource(if (query.isBlank()) R.string.no_projects else R.string.no_matching_projects), color = Muted, textAlign = TextAlign.Center) }
         }
-        for (project in projects.take(if (query.isBlank()) 20 else 50)) {
-            item(key = project.id) {
-                Button(
-                    onClick = { choose(project.id) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(project.title, maxLines = 2) },
-                )
-            }
+        for (project in projects.drop(recent.size).take(if (query.isBlank()) 20 else 50)) {
+            item(key = project.id) { ProjectButton(project.title) { choose(project.id) } }
         }
     }
+}
+
+/** Projects listed above "No project" and the search: what fits on two small screens. */
+private const val RECENT_PROJECTS = 4
+
+@Composable
+private fun ProjectButton(title: String, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), label = { Text(title, maxLines = 2) })
 }
 
 /** Route value for "No project": the confirm screen asks the server for its scratch project on launch. */
@@ -208,42 +219,71 @@ fun NewTaskConfirmScreen(nav: NavHostController, environmentId: String, projectI
     val editText = task.system
     val sent = stringResource(R.string.sent)
 
-    ScreenList(
-        edgeButton = {
-            EdgeButton(
-                onClick = {
-                    val choice = draft?.choice
-                    if (choice == null || text.isBlank() || feedback == Feedback.Sending) return@EdgeButton
-                    val providers = ModelCatalog.providers(env.settings.catalog, projectId.takeIf { !scratch })
-                    val model = providers.firstOrNull { it.instanceId == choice.instanceId }?.model(choice.model)
-                    val plan = NewTask.plan(project, text, ModelCatalog.forSend(choice, model).toJson(), draft.runtimeMode, worktree)
-                    runner.run(sent, after = {
-                        NewTaskDraft.text = ""
-                        Composer.drafts.remove(key)
-                        nav.navigate(Routes.thread(environmentId, plan.threadId)) { popUpTo(Routes.HOME) }
-                    }) { client ->
-                        val target = if (scratch) plan.copy(projectId = client.ensureScratchProject()) else plan
-                        client.launchThread(Commands.launchThread(target))
-                    }
-                },
-            ) { Text(stringResource(R.string.launch)) }
-        },
-    ) {
-        item { ListHeader { Text(project.title, maxLines = 2) } }
-        if (text.isNotBlank()) item {
-            Button(onClick = editText, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.task_text)) }, secondaryLabel = { Text(text, maxLines = 4) })
+    FeedbackHaptics(feedback)
+    fun start() {
+        val choice = draft?.choice
+        if (choice == null || text.isBlank() || feedback == Feedback.Sending) return
+        val providers = ModelCatalog.providers(env.settings.catalog, projectId.takeIf { !scratch })
+        val model = providers.firstOrNull { it.instanceId == choice.instanceId }?.model(choice.model)
+        val plan = NewTask.plan(project, text, ModelCatalog.forSend(choice, model).toJson(), draft.runtimeMode, worktree)
+        runner.run(sent, after = {
+            NewTaskDraft.text = ""
+            Composer.drafts.remove(key)
+            nav.navigate(Routes.thread(environmentId, plan.threadId)) { popUpTo(Routes.HOME) }
+        }) { client ->
+            val target = if (scratch) plan.copy(projectId = client.ensureScratchProject()) else plan
+            client.launchThread(Commands.launchThread(target))
         }
-        task.server?.let { record -> item {
-            Button(
+    }
+
+    // Picking a project means "I want to say something": listen at once, a single time. The server's
+    // transcription wins when it answers quickly; the watch's own input opens otherwise.
+    val speak by rememberUpdatedState(task.server ?: task.system)
+    val serverVoice by rememberUpdatedState(task.server != null)
+    var listened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (listened || NewTaskDraft.text.isNotBlank()) return@LaunchedEffect
+        listened = true
+        withTimeoutOrNull(800) { snapshotFlow { serverVoice }.first { it } }
+        speak()
+    }
+
+    ScreenList {
+        item { ListHeader { Text(project.title, maxLines = 2, textAlign = TextAlign.Center) } }
+        if (text.isBlank()) {
+            item(key = "speak") {
+                Button(
+                    onClick = { speak() },
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = { Icon(painterResource(R.drawable.ic_mic), contentDescription = null, modifier = Modifier.size(22.dp)) },
+                    label = { Text(stringResource(if (task.server != null) R.string.record_audio else R.string.dictate), maxLines = 1) },
+                )
+            }
+            if (task.server != null) item(key = "type") {
+                FilledTonalButton(onClick = editText, modifier = Modifier.fillMaxWidth(), label = { Centered(stringResource(R.string.dictate)) })
+            }
+        } else {
+            // What will be sent, then the button that sends it: both on screen without scrolling.
+            item(key = "text") {
+                FilledTonalButton(onClick = editText, modifier = Modifier.fillMaxWidth(), label = { Text(text, maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Start, modifier = Modifier.fillMaxWidth()) })
+            }
+            item(key = "start") {
+                Button(onClick = ::start, enabled = draft?.choice != null && feedback != Feedback.Sending, modifier = Modifier.fillMaxWidth(), label = { Centered(stringResource(R.string.launch)) })
+            }
+        }
+        when (val current = feedback) {
+            Feedback.Sending -> item { CircularProgressIndicator() }
+            is Feedback.Failed -> item { Text(current.text, color = ErrorColor, textAlign = TextAlign.Center) }
+            else -> Unit
+        }
+        if (text.isNotBlank()) task.server?.let { record -> item(key = "again") {
+            FilledTonalButton(
                 onClick = record,
                 modifier = Modifier.fillMaxWidth(),
                 icon = { Icon(painterResource(R.drawable.ic_mic), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                label = { Centered(stringResource(R.string.record_audio)) },
+                label = { Text(stringResource(R.string.record_audio)) },
             )
         } }
-        if (text.isBlank()) item {
-            FilledTonalButton(onClick = editText, modifier = Modifier.fillMaxWidth(), label = { Centered(stringResource(R.string.dictate)) })
-        }
         if (draft?.choice == null) {
             item { Text(stringResource(R.string.no_model), color = ErrorColor, textAlign = TextAlign.Center) }
         } else {
@@ -251,17 +291,12 @@ fun NewTaskConfirmScreen(nav: NavHostController, environmentId: String, projectI
         }
         if (!scratch) {
             item {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = { worktree = !worktree },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(if (worktree) R.string.task_workspace_worktree else R.string.task_workspace_root)) },
                 )
             }
-        }
-        when (val current = feedback) {
-            Feedback.Sending -> item { CircularProgressIndicator() }
-            is Feedback.Failed -> item { Text(current.text, color = ErrorColor, textAlign = TextAlign.Center) }
-            else -> Unit
         }
     }
 }

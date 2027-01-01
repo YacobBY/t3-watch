@@ -45,7 +45,7 @@ abstract class SummaryTileService : TileService() {
     }
 }
 
-/** Up to four threads that need the user (then the busiest working ones), each one tap away. */
+/** The two threads that need the user most (then the busiest working ones), each one tap away, and how old this is. */
 class NeedsYouTileService : SummaryTileService() {
     override fun layout(context: Context, summary: Summary): LayoutElementBuilders.LayoutElement {
         val column = LayoutElementBuilders.Column.Builder().setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
@@ -54,20 +54,27 @@ class NeedsYouTileService : SummaryTileService() {
             return TileUi.root(column.build(), Launch.clickable(context, "open"))
         }
         val waiting = summary.needsUser
-        column.addContent(TileUi.text(context.getString(R.string.section_needs), 12f, TileUi.MUTED))
-        column.addContent(TileUi.text(waiting.toString(), 28f, if (waiting > 0) TileUi.ACCENT else TileUi.WORKING, bold = true))
-        column.addContent(TileUi.spacer(4f))
-        val threads = summary.top.take(3)
+        column.addContent(
+            TileUi.row(
+                TileUi.text(waiting.toString(), 22f, if (waiting > 0) TileUi.ACCENT else TileUi.WORKING, bold = true),
+                TileUi.text(context.getString(R.string.section_needs), 13f, TileUi.MUTED),
+                gap = 6f,
+            ),
+        )
+        column.addContent(TileUi.spacer(6f))
+        val threads = summary.top.take(2)
         if (threads.isEmpty()) {
             column.addContent(TileUi.text(context.getString(R.string.no_threads), 13f, TileUi.MUTED, maxLines = 2))
             column.addContent(TileUi.spacer(8f))
             column.addContent(TileUi.roundAction(context, "new", "+", context.getString(R.string.new_task), MainActivity.ROUTE_NEW_THREAD, TileUi.PRIMARY, TileUi.ON_PRIMARY))
         } else {
             threads.forEachIndexed { index, thread ->
-                if (index > 0) column.addContent(TileUi.spacer(4f))
-                column.addContent(TileUi.threadChip(context, thread, width = if (index == 1) 170f else 140f))
+                if (index > 0) column.addContent(TileUi.spacer(6f))
+                column.addContent(TileUi.threadChip(context, thread, width = 176f))
             }
+            column.addContent(TileUi.spacer(6f))
         }
+        if (threads.isNotEmpty() && summary.updatedAtEpochMs > 0) column.addContent(TileUi.text(TileUi.age(context, summary.updatedAtEpochMs), 12f, TileUi.MUTED))
         return TileUi.root(column.build(), Launch.clickable(context, "open"))
     }
 }
