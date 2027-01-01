@@ -250,6 +250,15 @@ class WatchScreensTest {
         ActivityScenario.launch<MainActivity>(intent).use { scenario ->
             fun back() = scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             fun shown(text: String) = compose.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
+            /** Whether the watch may not let its screen go dark. */
+            fun staysOn(): Boolean {
+                fun held(view: android.view.View): Boolean =
+                    view.keepScreenOn || (view as? android.view.ViewGroup)?.let { group -> (0 until group.childCount).any { held(group.getChildAt(it)) } } == true
+                compose.waitForIdle()
+                var on = false
+                scenario.onActivity { on = held(it.window.decorView) }
+                return on
+            }
             /** Stops when the recording has been heard. Not `SystemClock.sleep`, which takes no time here. */
             fun stop() {
                 Thread.sleep(1_200)
@@ -273,6 +282,7 @@ class WatchScreensTest {
             compose.onNode(hasContentDescription("Voice reply")).performClick()
             waitForText("Stop and transcribe")
             check(!shown("Cancel")) { "nothing to go back to yet" }
+            check(staysOn()) { "the screen goes dark while talking" }
             stop()
             waitForText("Nothing was heard", 15_000)
             listenTo(File(speech, "1.wav"))
@@ -281,6 +291,7 @@ class WatchScreensTest {
             stop()
             waitForText("Add more", 15_000)
             check(shown("hello") && shown("Record again") && !shown("Nothing was heard")) { "the first sentence is missing" }
+            check(!staysOn()) { "the screen never goes dark after a recording" }
             shot("30-first-sentence")
 
             listenTo(File(speech, "2.wav"))
@@ -308,6 +319,7 @@ class WatchScreensTest {
             back()
             waitForText("Monday")
             check(shown("hello") && !shown("Nothing was heard")) { "going back lost the text" }
+            check(!staysOn()) { "the screen never goes dark after going back" }
             tap("Redo last part")
             waitForText("Stop and transcribe")
             check(shown("hello") && !shown("Monday")) { "redoing should continue after the first sentence" }

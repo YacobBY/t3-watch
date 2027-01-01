@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -67,6 +68,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
@@ -312,6 +316,14 @@ fun VoiceScreen(nav: NavHostController, environmentId: String, target: VoiceTarg
     val emptyText = stringResource(R.string.voice_empty)
     val resources = LocalResources.current
     DisposableEffect(Unit) { onDispose { recorder.cancel() } }
+    // Nobody touches the watch while talking or waiting for the text, so its screen would go dark halfway.
+    val recording by recorder.recording.collectAsStateWithLifecycle()
+    val stayAwake = recording || step == VoiceStep.Transcribing || step == VoiceStep.CleaningUp
+    val view = LocalView.current
+    DisposableEffect(stayAwake) {
+        view.keepScreenOn = stayAwake
+        onDispose { view.keepScreenOn = false }
+    }
     val granted = { ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) attempt++ else step = VoiceStep.NoPermission
@@ -335,7 +347,7 @@ fun VoiceScreen(nav: NavHostController, environmentId: String, target: VoiceTarg
         seconds = 0
         step = VoiceStep.Recording
         recorder.start(scope)
-        while (isActive && step == VoiceStep.Recording && recorder.recording) {
+        while (isActive && step == VoiceStep.Recording && recorder.recording.value) {
             delay(1_000)
             seconds++
         }
@@ -499,29 +511,31 @@ private fun androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope.fe
 
 /** 16 kHz mono 16-bit PCM straight from the mic: the format the server's speech routes take. */
 class PcmRecorder {
-    @Volatile var recording = false
-        private set
+    private val running = MutableStateFlow(false)
+
+    /** True while the microphone is open: until it is stopped, cancelled or has reached the longest recording. */
+    val recording: StateFlow<Boolean> = running.asStateFlow()
     private var record: AudioRecord? = null
     private val chunks = ArrayList<ShortArray>()
     private var job: kotlinx.coroutines.Job? = null
 
     @SuppressLint("MissingPermission")
     fun start(scope: kotlinx.coroutines.CoroutineScope) {
-        if (recording) return
+        if (running.value) return
         synchronized(chunks) { chunks.clear() }
         val rate = dev.leynier.wearcode.core.auth.Voice.SAMPLE_RATE
         val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val audio = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, rate))
         record = audio
         audio.startRecording()
-        recording = true
+        running.value = true
         val limit = rate * dev.leynier.wearcode.core.auth.Voice.MAX_SECONDS
         job = scope.launch(Dispatchers.IO) {
             // The loop owns the mic: it releases it however recording ends (stop, limit, or the screen closing).
             try {
                 val buffer = ShortArray(rate / 10)
                 var total = 0
-                while (recording && isActive && total < limit) {
+                while (running.value && isActive && total < limit) {
                     val read = audio.read(buffer, 0, buffer.size)
                     if (read > 0) {
                         synchronized(chunks) { chunks += buffer.copyOf(read) }
@@ -529,7 +543,7 @@ class PcmRecorder {
                     }
                 }
             } finally {
-                recording = false
+                running.value = false
                 runCatching { audio.stop() }
                 audio.release()
             }
@@ -537,12 +551,12 @@ class PcmRecorder {
     }
 
     fun cancel() {
-        recording = false
+        running.value = false
     }
 
     /** Waits for the reading loop to end before releasing the mic, so no read hits a released recorder. */
     suspend fun stop(): ShortArray {
-        recording = false
+        running.value = false
         job?.join()
         job = null
         record = null

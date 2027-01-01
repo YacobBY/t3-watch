@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.1] - 2027-01-01
+
+### Fixed
+
+- The screen stays on while you record and while your words are turned into text, instead of going dark after a few seconds.
+
 ## [0.6.0] - 2027-01-01
 
 ### Added
