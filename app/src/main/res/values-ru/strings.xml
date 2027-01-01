@@ -259,4 +259,14 @@
     <string name="picture_no_access">Подключите снова, чтобы увидеть</string>
     <string name="picture_no_access_hint">Часы пока не могут открывать файлы на компьютере. Создайте в T3 Code новую ссылку и подключите часы снова.</string>
     <string name="video_on_phone">Видео воспроизводится на телефоне.</string>
+
+    <!-- Questions on a page -->
+    <string name="answer_questions">Ответить на вопросы</string>
+    <string name="your_answers">Ваши ответы</string>
+    <string name="left_open">Без ответа</string>
+    <string name="questions_loading">Загрузка вопросов…</string>
+    <string name="questions_none">На часах здесь не на что отвечать. Откройте страницу на телефоне.</string>
+    <string name="questions_failed">Не удалось загрузить вопросы.</string>
+    <string name="questions_more">На этой странице есть также изображения или звуки. Посмотрите их на телефоне.</string>
+    <string name="play">Воспроизвести</string>
 </resources>

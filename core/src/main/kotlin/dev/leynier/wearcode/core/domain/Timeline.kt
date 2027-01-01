@@ -31,6 +31,10 @@ sealed interface TimelineEntry {
         val pictures: List<MediaSource> = emptyList(),
         val files: List<String> = emptyList(),
     ) : TimelineEntry
+
+    /** A page the agent showed in the thread (`html_render`), which may ask something ([Questionnaire]). */
+    data class Page(override val id: String, val title: String, val pageId: String) : TimelineEntry
+
     data class Activity(
         override val id: String,
         val kind: ActivityKind,
@@ -119,6 +123,10 @@ object Timeline {
         return result
     }
 
+    /** Pages shown since the user last said something: any questions on them are still open. */
+    fun openPages(entries: List<TimelineEntry>): List<TimelineEntry.Page> =
+        entries.takeLastWhile { it !is TimelineEntry.UserMessage }.filterIsInstance<TimelineEntry.Page>().takeLast(3)
+
     private val CD_PREFIX = Regex("""^\s*cd\s+("[^"]*"|'[^']*'|\S+)\s*(&&|;)\s*""")
 
     /** The command's first meaningful line, without the `cd <dir> &&` agents prepend to everything. */
@@ -173,8 +181,14 @@ object Timeline {
                 TimelineEntry.Activity(id, ActivityKind.Todo, "$done/${steps.size}" + (current?.let { " · $it" } ?: ""), running, failed)
             }
             "proposed_plan" -> TimelineEntry.Activity(id, ActivityKind.Plan, title ?: item.str("markdown")?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trimStart('#', ' ') ?: return null, running, failed)
-            "dynamic_tool" -> TimelineEntry.Activity(id, ActivityKind.Tool, title ?: item.str("toolName") ?: item.str("name") ?: return null, running, failed)
+            "dynamic_tool" -> shown(id, item.obj("output")) ?: TimelineEntry.Activity(id, ActivityKind.Tool, title ?: item.str("toolName") ?: item.str("name") ?: return null, running, failed)
             else -> null
         }
+    }
+
+    /** What a tool put in front of the user (`toolOutput.ts` in T3 Code): a page, or words of the agent's own. */
+    private fun shown(id: String, output: JsonObject?): TimelineEntry? {
+        output?.obj("htmlRender")?.let { page -> return page.str("attachmentId")?.let { TimelineEntry.Page(id, page.str("title")?.trim()?.takeIf { t -> t.isNotEmpty() } ?: "HTML", it) } }
+        return output?.str("sentMessage")?.trim()?.takeIf { it.isNotEmpty() }?.let { TimelineEntry.AgentMessage(id, it, streaming = false) }
     }
 }

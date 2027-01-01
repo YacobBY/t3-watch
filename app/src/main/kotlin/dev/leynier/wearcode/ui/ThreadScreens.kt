@@ -283,6 +283,7 @@ fun ThreadScreen(nav: NavHostController, environmentId: String, threadId: String
     val allBlocks = remember(timeline) { timeline?.let(Timeline::blocks).orEmpty() }
     val blocks = allBlocks.takeLast(shownBlocks)
     val resumable = ThreadList.resumableRunId(item)
+    val askedPages = remember(timeline) { Timeline.openPages(timeline.orEmpty()) }
 
     // A long answer that was there when the thread opened starts shortened, so what to do next is a flick
     // away and not five screens down. One that arrives while the user watches is never folded up again.
@@ -448,7 +449,7 @@ fun ThreadScreen(nav: NavHostController, environmentId: String, threadId: String
                             item(key = "conv-fallback") { AgentBubble(message.text, streaming = false) }
                         } ?: item(key = "conv-empty") { Text(stringResource(R.string.no_messages), color = Muted, style = MaterialTheme.typography.bodySmall) }
                         else -> for (block in blocks) when (block) {
-                            is TimelineBlock.Message -> messageItems(block.entry, "t-${block.key}", excerpt(block.entry))
+                            is TimelineBlock.Message -> messageItems(block.entry, "t-${block.key}", excerpt(block.entry)) { nav.navigate(Routes.questions(environmentId, threadId, it.pageId, it.title)) }
                             is TimelineBlock.Tools -> {
                                 val open = showAllTools || block.key in expandedTools
                                 item(key = "t-${block.key}") {
@@ -493,6 +494,8 @@ fun ThreadScreen(nav: NavHostController, environmentId: String, threadId: String
                             )
                         }
                     }
+                    // Questions on a page wait below what the agent said about them, until something is sent.
+                    for (page in askedPages) item(key = "ask-${page.id}") { AnswerQuestionsButton(nav, environmentId, threadId, page, live) }
                     // Breathing room between the last message and the controls.
                     item(key = "actions-gap") { Spacer(Modifier.height(4.dp)) }
                     item(key = "actions") {
@@ -637,8 +640,16 @@ private fun DetailLabel(text: String) {
 }
 
 @Composable
-private fun TimelineRow(entry: TimelineEntry) {
+private fun TimelineRow(entry: TimelineEntry, onOpenPage: (TimelineEntry.Page) -> Unit = {}) {
     when (entry) {
+        is TimelineEntry.Page -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            CompactButton(
+                onClick = { onOpenPage(entry) },
+                colors = ButtonDefaults.filledTonalButtonColors(),
+                icon = { Icon(painterResource(R.drawable.ic_page), contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text(entry.title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+            )
+        }
         is TimelineEntry.UserMessage -> Column(
             Modifier.fillMaxWidth().padding(horizontal = 6.dp).background(UserBubble, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
@@ -696,7 +707,7 @@ private fun AgentHeader(streaming: Boolean) {
 }
 
 /** An agent answer is one item per Markdown block; other entries are a single row. [excerpt] stands in for a long answer. */
-private fun TransformingLazyColumnScope.messageItems(entry: TimelineEntry, key: String, excerpt: List<MarkdownBlock>? = null) {
+private fun TransformingLazyColumnScope.messageItems(entry: TimelineEntry, key: String, excerpt: List<MarkdownBlock>? = null, onOpenPage: (TimelineEntry.Page) -> Unit) {
     if (entry is TimelineEntry.AgentMessage) {
         item(key = "$key-h") { AgentHeader(entry.streaming) }
         markdownItems(key, excerpt ?: MarkdownCache.parse(entry.text))
@@ -708,7 +719,7 @@ private fun TransformingLazyColumnScope.messageItems(entry: TimelineEntry, key: 
             item(key = "$key-f$index") { AttachedFile(file, Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) }
         }
     } else {
-        item(key = key) { TimelineRow(entry) }
+        item(key = key) { TimelineRow(entry, onOpenPage) }
     }
 }
 
@@ -766,7 +777,7 @@ private fun TransformingLazyColumnScope.requestItems(
 }
 
 @Composable
-private fun OpenOnPhonePill(environmentId: String, threadId: String) {
+internal fun OpenOnPhonePill(environmentId: String, threadId: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var result by remember { mutableStateOf<Boolean?>(null) }

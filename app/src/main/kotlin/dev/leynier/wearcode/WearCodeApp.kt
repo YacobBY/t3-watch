@@ -10,6 +10,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import dev.leynier.wearcode.data.Pages
 import dev.leynier.wearcode.data.Pictures
 import dev.leynier.wearcode.data.Repository
 import dev.leynier.wearcode.update.SelfUpdate
@@ -23,6 +24,7 @@ open class WearCodeApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val repository by lazy { Repository(this, scope) }
     val pictures by lazy { Pictures(this, repository) }
+    val pages by lazy { Pages(pictures) }
 
     override fun onCreate() {
         super.onCreate()
@@ -49,3 +51,4 @@ open class WearCodeApp : Application() {
 
 val Context.repository: Repository get() = (applicationContext as WearCodeApp).repository
 val Context.pictures: Pictures get() = (applicationContext as WearCodeApp).pictures
+val Context.pages: Pages get() = (applicationContext as WearCodeApp).pages

@@ -20,6 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -68,7 +70,9 @@ class ScreensTestApp : WearCodeApp() {
  * picture attached to a message, and a running one "Refactor the payment module". [addsToAMessage] needs a server
  * that can transcribe and `T3WATCH_IT_SPEECH`, a folder with 1.wav "Please say hello in one short sentence.", 2.wav
  * "And also tell me which day comes after Monday." and 3.wav "Actually, tell me which month comes after March."
- * (16 kHz, mono, 16 bit).
+ * (16 kHz, mono, 16 bit). [answersAPage] needs a thread "Import service questions" whose last answer comes with a
+ * page of three questions (docs/questionnaires.md): `db` with SQLite and Postgres, `checks` with "Row count" and
+ * "Duplicate check" of which several apply, and a third; and a thread "Words to listen to" with sounds on its page.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -354,6 +358,86 @@ class WatchScreensTest {
             check("hello" in NewTaskDraft.text && "Monday" in NewTaskDraft.text) { NewTaskDraft.text }
             shot("39-new-thread-added")
             println("TASK: ${NewTaskDraft.text}")
+        }
+    }
+
+    /** Moves the page on screen up until a button shows, then taps it; a pager keeps more than one list around. */
+    private fun press(text: String) {
+        val button = hasText(text) and hasClickAction()
+        repeat(8) {
+            val node = compose.onAllNodes(button).fetchSemanticsNodes().firstOrNull()
+            if (node != null && node.boundsInRoot.center.y < 380f) return@repeat
+            compose.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.45f, durationMillis = 400) }
+            compose.waitForIdle()
+        }
+        compose.onNode(button).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun swipeTo(text: String, left: Boolean = true) {
+        compose.onRoot().performTouchInput { if (left) swipeLeft(startX = width * 0.8f, endX = width * 0.2f) else swipeRight(startX = width * 0.3f, endX = width * 0.9f) }
+        waitForText(text)
+        compose.waitForIdle()
+    }
+
+    /** Questions on a page: one to a screen, by tapping and by swiping, then all answers in one message. */
+    @Test fun answersAPage() {
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_PAIR)
+            .putExtra(MainActivity.EXTRA_PAIRING_LINK, link)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            fun back() = scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            context.repository.onForeground()
+            waitForText("Server address")
+            compose.onNodeWithText("Pair").performClick()
+            waitForRow("Import service questions")
+            tap("Import service questions")
+            waitForText("Answer the questions")
+            shot("40-thread-with-questions")
+            tap("Answer the questions")
+            waitForText("Question 1 of 3")
+            waitForText("Which database")
+            shot("41-first-question")
+            press("Postgres")
+
+            // A choice goes on by itself; several choices wait for a swipe.
+            waitForText("Question 2 of 3")
+            compose.waitForIdle()
+            press("Row count")
+            press("Duplicate check")
+            shot("42-several-choices")
+            // The first question is still where it was left, with its answer.
+            swipeTo("✓ Postgres", left = false)
+            shot("43-back-to-the-first")
+            swipeTo("Question 2 of 3")
+            swipeTo("Question 3 of 3")
+            swipeTo("Your answers")
+            shot("44-answers")
+
+            // Leaving halfway keeps the answers.
+            back()
+            waitForText("Answer the questions")
+            tap("Answer the questions")
+            waitForText("Question 1 of 3")
+            swipeTo("Question 2 of 3")
+            swipeTo("Question 3 of 3")
+            swipeTo("Your answers")
+            waitForText("Postgres")
+            compose.onNode(hasText("Send") and hasClickAction()).performClick()
+            waitForText("Answers: db=Postgres; checks=Row count + Duplicate check", 20_000)
+            waitFor("button gone", 10_000) { compose.onAllNodesWithText("Answer the questions").fetchSemanticsNodes().isEmpty() }
+            shot("45-sent")
+            back()
+
+            waitForRow("Words to listen to")
+            tap("Words to listen to")
+            waitForText("Answer the questions", 20_000)
+            tap("Answer the questions")
+            waitForText("Question 1 of")
+            shot("46-sounds")
+            compose.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.3f, durationMillis = 500) }
+            compose.waitForIdle()
+            shot("47-sounds-scrolled")
         }
     }
 

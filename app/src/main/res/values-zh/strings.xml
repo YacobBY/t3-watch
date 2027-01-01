@@ -249,4 +249,14 @@
     <string name="picture_no_access">重新配对后可查看</string>
     <string name="picture_no_access_hint">手表还不能打开电脑上的文件。请在 T3 Code 中创建新的配对链接并重新配对。</string>
     <string name="video_on_phone">视频在手机上播放。</string>
+
+    <!-- Questions on a page -->
+    <string name="answer_questions">回答问题</string>
+    <string name="your_answers">你的回答</string>
+    <string name="left_open">未回答</string>
+    <string name="questions_loading">正在加载问题…</string>
+    <string name="questions_none">此页面没有可在手表上回答的问题。请在手机上打开。</string>
+    <string name="questions_failed">无法加载问题。</string>
+    <string name="questions_more">此页面还有图片或声音，请在手机上查看。</string>
+    <string name="play">播放</string>
 </resources>

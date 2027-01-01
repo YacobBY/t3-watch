@@ -249,4 +249,14 @@
     <string name="picture_no_access">보려면 다시 페어링</string>
     <string name="picture_no_access_hint">워치가 아직 컴퓨터의 파일을 열 수 없습니다. T3 Code에서 새 페어링 링크를 만들고 다시 페어링하세요.</string>
     <string name="video_on_phone">동영상은 휴대폰에서 재생됩니다.</string>
+
+    <!-- Questions on a page -->
+    <string name="answer_questions">질문에 답하기</string>
+    <string name="your_answers">내 답변</string>
+    <string name="left_open">답하지 않음</string>
+    <string name="questions_loading">질문 불러오는 중…</string>
+    <string name="questions_none">이 페이지에는 워치에서 답할 질문이 없습니다. 휴대전화에서 여세요.</string>
+    <string name="questions_failed">질문을 불러올 수 없습니다.</string>
+    <string name="questions_more">이 페이지에는 사진이나 소리도 있습니다. 휴대전화에서 확인하세요.</string>
+    <string name="play">재생</string>
 </resources>

@@ -144,6 +144,8 @@ object Routes {
     fun link(url: String) = "link/${android.net.Uri.encode(url)}"
     fun picture(env: String, thread: String, source: MediaSource, label: String) =
         "picture/$env/$thread/${android.net.Uri.encode(source.encode())}?label=${android.net.Uri.encode(label)}"
+    fun questions(env: String, thread: String, page: String, title: String) =
+        "questions/$env/$thread/${android.net.Uri.encode(page)}?title=${android.net.Uri.encode(title)}"
     fun agents(env: String, thread: String) = "agents/$env/$thread"
     fun customSnooze(env: String, thread: String) = "customsnooze/$env/$thread"
     fun voice(env: String, target: VoiceTarget) = "voice/$env/${android.net.Uri.encode(target.encode())}"
@@ -192,6 +194,13 @@ private fun WearNavHost(nav: NavHostController) {
         ) {
             val source = MediaSource.decode(it.arguments!!.getString("source")!!) ?: return@composable
             PictureScreen(nav, it.arguments!!.getString("env")!!, it.arguments!!.getString("thread")!!, source, it.arguments!!.getString("label").orEmpty())
+        }
+        composable(
+            "questions/{env}/{thread}/{page}?title={title}",
+            arguments = envThread + navArgument("page") { type = NavType.StringType } + navArgument("title") { type = NavType.StringType; defaultValue = "" },
+        ) {
+            val arguments = it.arguments!!
+            QuestionnaireScreen(nav, arguments.getString("env")!!, arguments.getString("thread")!!, arguments.getString("page")!!, arguments.getString("title").orEmpty())
         }
         composable("agents/{env}/{thread}", arguments = envThread) { SubagentsScreen(nav, it.arguments!!.getString("env")!!, it.arguments!!.getString("thread")!!) }
         composable("customsnooze/{env}/{thread}", arguments = envThread) { CustomSnoozeScreen(nav, it.arguments!!.getString("env")!!, it.arguments!!.getString("thread")!!) }

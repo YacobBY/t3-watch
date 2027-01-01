@@ -251,4 +251,14 @@
     <string name="picture_no_access">Zum Ansehen neu koppeln</string>
     <string name="picture_no_access_hint">Die Uhr darf noch keine Dateien auf deinem Computer öffnen. Erstelle in T3 Code einen neuen Kopplungslink und koppel neu.</string>
     <string name="video_on_phone">Videos laufen auf dem Handy.</string>
+
+    <!-- Questions on a page -->
+    <string name="answer_questions">Fragen beantworten</string>
+    <string name="your_answers">Deine Antworten</string>
+    <string name="left_open">Offen gelassen</string>
+    <string name="questions_loading">Fragen werden geladen…</string>
+    <string name="questions_none">Hier gibt es auf der Uhr nichts zu beantworten. Öffne die Seite auf dem Smartphone.</string>
+    <string name="questions_failed">Die Fragen konnten nicht geladen werden.</string>
+    <string name="questions_more">Diese Seite enthält auch Bilder oder Töne. Sieh sie dir auf dem Smartphone an.</string>
+    <string name="play">Abspielen</string>
 </resources>

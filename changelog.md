@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.0] - 2027-01-01
+
+### Added
+
+- **Questionnaires** that agents show as a page with buttons can be answered on the watch: one question to a screen, swipe or answer to go on, and all answers go out as one message. Sounds on the page play on the watch. Leaving halfway keeps your answers. See [docs/questionnaires.md](docs/questionnaires.md).
+- Pages an agent shows appear in the thread with their title, and so do messages it shows you while it is still working.
+
 ## [0.5.0] - 2027-01-01
 
 ### Added

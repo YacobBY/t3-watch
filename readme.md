@@ -25,6 +25,8 @@ every later version there by itself. [INSTALL.md](INSTALL.md) has every step, an
 - **One inbox**: what needs you first, then answers you have not read, then agents at work.
 - **Threads made for a small screen**: long answers start short, pictures open full screen, tool calls are grouped.
 - **Voice everywhere**: with T3 Code's own transcription when your server has it, else the watch's dictation.
+- **Questionnaires**: a page of questions from your agent becomes one question to a screen; swipe through, listen, tap or speak, and send all
+  answers at once ([how it works](docs/questionnaires.md)).
 - **Start work**: pick a project, model and access mode, then say what you want.
 - **Triage**: pin, settle, snooze, rename, archive or delete a thread from a long press.
 - **Tiles and complications**: who needs you, quick actions, agents working, the most urgent thread.

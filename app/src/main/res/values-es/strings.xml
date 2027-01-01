@@ -263,4 +263,14 @@
     <string name="picture_no_access">Empareja de nuevo para verla</string>
     <string name="picture_no_access_hint">El reloj aún no puede abrir archivos de tu ordenador. Crea un enlace de emparejamiento nuevo en T3 Code y empareja otra vez.</string>
     <string name="video_on_phone">Los vídeos se ven en el teléfono.</string>
+
+    <!-- Questions on a page -->
+    <string name="answer_questions">Responder las preguntas</string>
+    <string name="your_answers">Tus respuestas</string>
+    <string name="left_open">Sin responder</string>
+    <string name="questions_loading">Cargando preguntas…</string>
+    <string name="questions_none">Aquí no hay nada que responder en el reloj. Abre la página en el teléfono.</string>
+    <string name="questions_failed">No se pudieron cargar las preguntas.</string>
+    <string name="questions_more">Esta página también tiene imágenes o sonidos. Míralos en el teléfono.</string>
+    <string name="play">Reproducir</string>
 </resources>

@@ -253,4 +253,14 @@
     <string name="picture_no_access">Réappairez pour la voir</string>
     <string name="picture_no_access_hint">La montre ne peut pas encore ouvrir les fichiers de votre ordinateur. Créez un nouveau lien d\'appairage dans T3 Code et réappairez.</string>
     <string name="video_on_phone">Les vidéos se lisent sur le téléphone.</string>
+
+    <!-- Questions on a page -->
+    <string name="answer_questions">Répondre aux questions</string>
+    <string name="your_answers">Vos réponses</string>
+    <string name="left_open">Sans réponse</string>
+    <string name="questions_loading">Chargement des questions…</string>
+    <string name="questions_none">Rien à répondre ici sur la montre. Ouvrez la page sur votre téléphone.</string>
+    <string name="questions_failed">Impossible de charger les questions.</string>
+    <string name="questions_more">Cette page contient aussi des images ou des sons. Voyez-les sur votre téléphone.</string>
+    <string name="play">Lire</string>
 </resources>

@@ -251,4 +251,14 @@
     <string name="picture_no_access">Parkoppla igen för att se den</string>
     <string name="picture_no_access_hint">Klockan får inte öppna filer på datorn ännu. Skapa en ny parkopplingslänk i T3 Code och parkoppla igen.</string>
     <string name="video_on_phone">Videor spelas upp på telefonen.</string>
+
+    <!-- Questions on a page -->
+    <string name="answer_questions">Besvara frågorna</string>
+    <string name="your_answers">Dina svar</string>
+    <string name="left_open">Lämnad öppen</string>
+    <string name="questions_loading">Läser in frågor…</string>
+    <string name="questions_none">Det finns inget att besvara här på klockan. Öppna sidan på telefonen.</string>
+    <string name="questions_failed">Frågorna kunde inte läsas in.</string>
+    <string name="questions_more">Sidan har också bilder eller ljud. Se dem på telefonen.</string>
+    <string name="play">Spela upp</string>
 </resources>

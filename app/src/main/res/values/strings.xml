@@ -276,4 +276,14 @@
     <string name="picture_no_access">Pair again to see it</string>
     <string name="picture_no_access_hint">The watch may not open files on your computer yet. Create a new pairing link in T3 Code and pair again.</string>
     <string name="video_on_phone">Videos play on the phone.</string>
+
+    <!-- Questions on a page -->
+    <string name="answer_questions">Answer the questions</string>
+    <string name="your_answers">Your answers</string>
+    <string name="left_open">Left open</string>
+    <string name="questions_loading">Loading questions…</string>
+    <string name="questions_none">There is nothing to answer here on the watch. Open the page on your phone.</string>
+    <string name="questions_failed">The questions could not be loaded.</string>
+    <string name="questions_more">This page also has pictures or sounds. See them on your phone.</string>
+    <string name="play">Play</string>
 </resources>

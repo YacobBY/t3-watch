@@ -35,6 +35,11 @@ sealed interface PictureResult {
     data object Failed : PictureResult
 }
 
+sealed interface Fetched {
+    data class Done(val file: File) : Fetched
+    data class Large(val bytes: Long) : Fetched
+}
+
 /**
  * Loads pictures in messages, shrunk while decoding: a phone screenshot of 2 MB needs 10 MB of memory at
  * full size and the watch shows 438 pixels of it. The server has no smaller copies to offer.
@@ -59,15 +64,10 @@ class Pictures(private val context: Context, private val repository: Repository)
         return try {
             turn.withPermit {
                 memory.get(key)?.let { return PictureResult.Shown(it) }
-                // An attachment never changes, so its copy here works without a connection.
-                if (source is MediaSource.Attachment) stored(key, null)?.let { return show(key, it, maxPx) }
-                val client = repository.client(environmentId) ?: throw NotConnectedException()
-                val link = client.mediaLink(threadId, source)
-                val file = stored(key, link) ?: when (val got = download(link, key, anySize)) {
-                    is Download.Done -> got.file
-                    is Download.Large -> return PictureResult.Large(got.bytes)
+                when (val got = fetchNow(environmentId, threadId, source, key, anySize)) {
+                    is Fetched.Done -> show(key, got.file, maxPx)
+                    is Fetched.Large -> PictureResult.Large(got.bytes)
                 }
-                show(key, file, maxPx)
             }
         } catch (e: CancellationException) {
             throw e
@@ -77,6 +77,18 @@ class Pictures(private val context: Context, private val repository: Repository)
             android.util.Log.w("Pictures", "Could not load a picture: ${e.message}")
             PictureResult.Failed
         }
+    }
+
+    /** The file as it is, for pages that are no picture. Throws when it cannot be had. */
+    suspend fun fetch(environmentId: String, threadId: String, source: MediaSource, anySize: Boolean): Fetched =
+        turn.withPermit { fetchNow(environmentId, threadId, source, key(environmentId, threadId, source, 0), anySize) }
+
+    private suspend fun fetchNow(environmentId: String, threadId: String, source: MediaSource, key: String, anySize: Boolean): Fetched {
+        // An attachment never changes, so its copy here works without a connection.
+        if (source is MediaSource.Attachment) stored(key, null)?.let { return Fetched.Done(it) }
+        val client = repository.client(environmentId) ?: throw NotConnectedException()
+        val link = client.mediaLink(threadId, source)
+        return stored(key, link)?.let { Fetched.Done(it) } ?: download(link, key, anySize)
     }
 
     private suspend fun show(key: String, file: File, maxPx: Int): PictureResult = withContext(Dispatchers.Default) {
@@ -95,16 +107,11 @@ class Pictures(private val context: Context, private val repository: Repository)
         PictureResult.Shown(bitmap)
     }
 
-    private sealed interface Download {
-        data class Done(val file: File) : Download
-        data class Large(val bytes: Long) : Download
-    }
-
-    private suspend fun download(link: MediaLink, key: String, anySize: Boolean): Download = runInterruptible(Dispatchers.IO) {
+    private suspend fun download(link: MediaLink, key: String, anySize: Boolean): Fetched = runInterruptible(Dispatchers.IO) {
         http.newCall(Request.Builder().url(link.url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val length = response.body.contentLength()
-            if (!anySize && length > ASK_ABOVE && !onWifi()) return@use Download.Large(length)
+            if (!anySize && length > ASK_ABOVE && !onWifi()) return@use Fetched.Large(length)
             val part = File.createTempFile("part", null, folder)
             try {
                 part.outputStream().use { out ->
@@ -122,7 +129,7 @@ class Pictures(private val context: Context, private val repository: Repository)
                 val file = file(key, link.revision)
                 if (!part.renameTo(file)) throw IOException("Could not keep the picture")
                 trim(file)
-                Download.Done(file)
+                Fetched.Done(file)
             } finally {
                 part.delete()
             }

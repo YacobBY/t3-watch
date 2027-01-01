@@ -253,4 +253,14 @@
     <string name="picture_no_access">Pareie de novo para ver</string>
     <string name="picture_no_access_hint">O relógio ainda não pode abrir arquivos do seu computador. Crie um novo link de pareamento no T3 Code e pareie de novo.</string>
     <string name="video_on_phone">Os vídeos são reproduzidos no celular.</string>
+
+    <!-- Questions on a page -->
+    <string name="answer_questions">Responder às perguntas</string>
+    <string name="your_answers">Suas respostas</string>
+    <string name="left_open">Sem resposta</string>
+    <string name="questions_loading">Carregando perguntas…</string>
+    <string name="questions_none">Não há nada para responder aqui no relógio. Abra a página no celular.</string>
+    <string name="questions_failed">Não foi possível carregar as perguntas.</string>
+    <string name="questions_more">Esta página também tem imagens ou sons. Veja no celular.</string>
+    <string name="play">Reproduzir</string>
 </resources>
