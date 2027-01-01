@@ -30,19 +30,22 @@ import dev.leynier.wearcode.repository
 
 /**
  * Hand-off between a text field and [VoiceScreen]: the field leaves what it wants recognised in
- * [requests] and finds the cleaned text in [results] when it comes back.
+ * [requests], with any text to add to in [continued], and finds the cleaned text in [results]
+ * when it comes back.
  */
 object VoiceFields {
     val requests = mutableStateMapOf<String, VoiceRequest>()
+    val continued = HashMap<String, String>()
     val results = mutableStateMapOf<String, String>()
 }
 
 /**
  * The two ways to fill a text field: [system] opens Wear's own input (dictation without the
  * server, keyboard, or the phone), [server] records for the server's transcription and cleanup.
- * [server] is null when the server is not live or has no speech setup.
+ * [server] is null when the server is not live or has no speech setup, and so is [add], which
+ * records more after the text it is given.
  */
-class TextEntry(val system: () -> Unit, val server: (() -> Unit)?)
+class TextEntry(val system: () -> Unit, val server: (() -> Unit)?, val add: ((String) -> Unit)? = null)
 
 /** True while this server is live and can transcribe; asked once per screen, cached by the client. */
 @Composable
@@ -81,13 +84,13 @@ fun rememberTextEntry(
         }
     }
     val system = rememberTextInput(label) { callback.value(it) }
-    val server = if (rememberServerVoice(environmentId) && environmentId != null) {
-        {
-            VoiceFields.requests[key] = build.value()
-            nav.navigate(Routes.voice(environmentId, VoiceTarget.Field(key)))
-        }
-    } else null
-    return TextEntry(system, server)
+    if (!rememberServerVoice(environmentId) || environmentId == null) return TextEntry(system, null)
+    val record = { before: String ->
+        VoiceFields.requests[key] = build.value()
+        VoiceFields.continued[key] = before
+        nav.navigate(Routes.voice(environmentId, VoiceTarget.Field(key)))
+    }
+    return TextEntry(system, server = { record("") }, add = record)
 }
 
 /** The field's own control, with the server mic beside it when the server can transcribe. */

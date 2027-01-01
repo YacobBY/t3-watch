@@ -212,6 +212,8 @@
     <string name="voice_unavailable">This server has no voice transcription. In T3 Code, add an OpenAI key or download a local model under Settings → Voice.</string>
     <string name="mic_denied">Allow the microphone to record.</string>
     <string name="record_again">Record again</string>
+    <string name="add_more">Add more</string>
+    <string name="redo_last">Redo last part</string>
     <string name="use_text">Use this text</string>
     <string name="voice_failed">Couldn\'t transcribe: %1$s</string>
     <string name="voice_empty">Nothing was heard.</string>

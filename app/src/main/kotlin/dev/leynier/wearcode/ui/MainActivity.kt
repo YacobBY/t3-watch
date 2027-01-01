@@ -207,9 +207,11 @@ fun ScreenList(
     edgeButton: (@Composable BoxScope.() -> Unit)? = null,
     /** When this changes (e.g. data arrives), jump back to the top so urgent rows are not left above the fold. */
     scrollToTopKey: Any? = null,
+    /** The row in the middle of the screen at first. */
+    startAt: Int = 0,
     content: TransformingLazyColumnScope.() -> Unit,
 ) {
-    val state = rememberTransformingLazyColumnState()
+    val state = rememberTransformingLazyColumnState(initialAnchorItemIndex = startAt)
     LaunchedEffect(scrollToTopKey) {
         if (scrollToTopKey != null) state.scrollToItem(0)
     }

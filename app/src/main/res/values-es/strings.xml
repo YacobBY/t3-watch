@@ -199,6 +199,8 @@
     <string name="voice_unavailable">Este servidor no tiene transcripción de voz. En T3 Code, añade una clave de OpenAI o descarga un modelo local en Ajustes → Voz.</string>
     <string name="mic_denied">Permite el micrófono para grabar.</string>
     <string name="record_again">Grabar de nuevo</string>
+    <string name="add_more">Añadir más</string>
+    <string name="redo_last">Repetir la última parte</string>
     <string name="use_text">Usar este texto</string>
     <string name="voice_failed">No se pudo transcribir: %1$s</string>
     <string name="voice_empty">No se oyó nada.</string>

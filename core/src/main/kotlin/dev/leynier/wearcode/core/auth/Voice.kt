@@ -23,7 +23,12 @@ sealed interface VoiceDestination {
 }
 
 /** What the dictated text is for; it picks how the server's text model tidies it. */
-enum class VoiceMode { Reply, Task, Title, Search, Answer }
+enum class VoiceMode {
+    Reply, Task, Title, Search, Answer;
+
+    /** Whether it can take several sentences, so more can be recorded after the first. */
+    val isMessage: Boolean get() = this == Reply || this == Task || this == Answer
+}
 
 /**
  * One field's dictation: its [mode], the [words] to recognise (most recent first: names the

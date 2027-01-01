@@ -187,6 +187,8 @@
     <string name="voice_unavailable">Dieser Server hat keine Sprachtranskription. Füge in T3 Code unter Einstellungen → Sprache einen OpenAI-Schlüssel hinzu oder lade ein lokales Modell.</string>
     <string name="mic_denied">Erlaube das Mikrofon zum Aufnehmen.</string>
     <string name="record_again">Neu aufnehmen</string>
+    <string name="add_more">Mehr hinzufügen</string>
+    <string name="redo_last">Letzten Teil wiederholen</string>
     <string name="use_text">Diesen Text verwenden</string>
     <string name="voice_failed">Transkription fehlgeschlagen: %1$s</string>
     <string name="voice_empty">Nichts gehört.</string>

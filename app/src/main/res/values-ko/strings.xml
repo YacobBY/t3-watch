@@ -185,6 +185,8 @@
     <string name="voice_unavailable">이 서버에는 음성 받아쓰기가 없습니다. T3 Code의 설정 → 음성에서 OpenAI 키를 추가하거나 로컬 모델을 내려받으세요.</string>
     <string name="mic_denied">녹음하려면 마이크를 허용하세요.</string>
     <string name="record_again">다시 녹음</string>
+    <string name="add_more">이어서 녹음</string>
+    <string name="redo_last">마지막 부분 다시 녹음</string>
     <string name="use_text">이 텍스트 사용</string>
     <string name="voice_failed">받아쓰지 못했습니다: %1$s</string>
     <string name="voice_empty">아무것도 들리지 않았습니다.</string>

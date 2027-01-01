@@ -191,6 +191,8 @@
     <string name="voice_unavailable">На этом сервере нет распознавания речи. В T3 Code добавьте ключ OpenAI или скачайте локальную модель в Настройки → Голос.</string>
     <string name="mic_denied">Разрешите микрофон для записи.</string>
     <string name="record_again">Записать снова</string>
+    <string name="add_more">Добавить ещё</string>
+    <string name="redo_last">Перезаписать последнюю часть</string>
     <string name="use_text">Использовать текст</string>
     <string name="voice_failed">Не удалось распознать: %1$s</string>
     <string name="voice_empty">Ничего не слышно.</string>

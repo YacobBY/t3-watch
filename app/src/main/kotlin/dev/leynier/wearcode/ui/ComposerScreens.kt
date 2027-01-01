@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,8 +25,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -45,7 +50,9 @@ import dev.leynier.wearcode.core.auth.Voice
 import dev.leynier.wearcode.core.auth.VoiceDestination
 import dev.leynier.wearcode.core.auth.VoiceMode
 import dev.leynier.wearcode.core.auth.VoiceRequest
+import dev.leynier.wearcode.core.domain.SpokenText
 import dev.leynier.wearcode.core.domain.VoiceWords
+import dev.leynier.wearcode.core.domain.continuing
 import dev.leynier.wearcode.core.client.EnvironmentClient
 import dev.leynier.wearcode.core.client.EnvironmentState
 import dev.leynier.wearcode.core.client.NotConnectedException
@@ -56,7 +63,9 @@ import dev.leynier.wearcode.core.domain.NewTask
 import dev.leynier.wearcode.core.domain.OptionDescriptor
 import dev.leynier.wearcode.core.domain.ProviderOption
 import dev.leynier.wearcode.repository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -274,11 +283,14 @@ private sealed interface VoiceStep {
     data object Recording : VoiceStep
     data object Transcribing : VoiceStep
     data object CleaningUp : VoiceStep
-    data class Review(val text: String) : VoiceStep
+    data object Review : VoiceStep
     data class Failed(val reason: String) : VoiceStep
 }
 
-/** Records on the watch, then T3 Code transcribes (its local model or a cloud key) and tidies the text. */
+/**
+ * Records on the watch, then T3 Code transcribes (its local model or a cloud key) and tidies the text.
+ * More recordings can follow before it is sent; what was said before stays when one of them fails.
+ */
 @Composable
 fun VoiceScreen(nav: NavHostController, environmentId: String, target: VoiceTarget) {
     val context = LocalContext.current
@@ -288,10 +300,17 @@ fun VoiceScreen(nav: NavHostController, environmentId: String, target: VoiceTarg
     val recorder = remember { PcmRecorder() }
     var seconds by remember { mutableIntStateOf(0) }
     var attempt by remember { mutableIntStateOf(0) }
+    // A field can hand over text to continue.
+    val opened = remember { SpokenText.of((target as? VoiceTarget.Field)?.let { VoiceFields.continued.remove(it.key) }.orEmpty()) }
+    var spoken by remember { mutableStateOf(opened) }
+    var redo by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var transcription by remember { mutableStateOf<Job?>(null) }
     var feedback by remember { mutableStateOf<Feedback?>(null) }
     val runner = remember(environmentId) { ActionRunner(context, scope, environmentId) { feedback = it } }
     val sent = stringResource(R.string.sent)
     val emptyText = stringResource(R.string.voice_empty)
+    val resources = LocalResources.current
     DisposableEffect(Unit) { onDispose { recorder.cancel() } }
     val granted = { ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -310,6 +329,9 @@ fun VoiceScreen(nav: NavHostController, environmentId: String, target: VoiceTarg
             return@LaunchedEffect
         }
         destination = found
+        // A cancelled recording may still be letting go of the microphone.
+        recorder.stop()
+        problem = null
         seconds = 0
         step = VoiceStep.Recording
         recorder.start(scope)
@@ -328,27 +350,49 @@ fun VoiceScreen(nav: NavHostController, environmentId: String, target: VoiceTarg
         }
     }
 
+    fun record(again: Boolean) {
+        redo = again
+        feedback = null
+        attempt++
+    }
+
+    /** Back to what was said before this recording, or out of the screen when there is nothing new to keep. */
+    fun cancel() {
+        transcription?.cancel()
+        recorder.cancel()
+        if (spoken == opened) nav.popBackStack() else step = VoiceStep.Review
+    }
+
+    fun failed(reason: String, shown: String = reason) {
+        problem = shown
+        step = if (spoken.parts.isEmpty()) VoiceStep.Failed(reason) else VoiceStep.Review
+    }
+
     fun stopAndTranscribe() {
         val target0 = destination ?: return
         step = VoiceStep.Transcribing
-        scope.launch {
+        transcription = scope.launch {
             val pcm = recorder.stop()
             try {
                 val client = context.repository.client(environmentId) ?: throw NotConnectedException()
                 step = VoiceStep.Transcribing
-                val request = request()
+                val request = request().continuing(spoken.before(redo))
                 val raw = client.transcribe(target0, pcm, request).trim()
-                if (raw.isEmpty()) {
-                    step = VoiceStep.Failed(emptyText)
-                    return@launch
-                }
+                if (raw.isEmpty()) return@launch failed(emptyText)
                 step = VoiceStep.CleaningUp
-                step = VoiceStep.Review(Voice.finish(client.cleanupTranscript(raw, request), request.mode))
+                spoken = spoken.with(Voice.finish(client.cleanupTranscript(raw, request), request.mode), redo)
+                step = VoiceStep.Review
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                step = VoiceStep.Failed(e.message ?: e::class.simpleName.orEmpty())
+                val reason = e.message ?: e::class.simpleName.orEmpty()
+                failed(reason, resources.getString(R.string.voice_failed, reason))
             }
         }
     }
+
+    // Swiping away an extra recording must not take the earlier ones with it.
+    BackHandler(enabled = spoken != opened && (step == VoiceStep.Recording || step == VoiceStep.Transcribing || step == VoiceStep.CleaningUp)) { cancel() }
 
     when (step) {
         VoiceStep.Checking -> return LoadingScreen(stringResource(R.string.loading_voice))
@@ -356,8 +400,17 @@ fun VoiceScreen(nav: NavHostController, environmentId: String, target: VoiceTarg
         VoiceStep.CleaningUp -> return LoadingScreen(stringResource(R.string.cleaning_up))
         else -> Unit
     }
-    ScreenList {
-        item { ListHeader { Text(stringResource(R.string.record_audio)) } }
+    // After an addition the screen opens at its end: the new words above Send, Add more below it.
+    val send = if (problem == null) 1 else 2
+    key(step) { ScreenList(startAt = if (step == VoiceStep.Review && spoken.parts.size > 1) send else 0) {
+        val title = when {
+            step == VoiceStep.Review -> null
+            spoken.parts.isEmpty() || step != VoiceStep.Recording -> R.string.record_audio
+            !redo -> R.string.add_more
+            spoken.parts.size > 1 -> R.string.redo_last
+            else -> R.string.record_again
+        }
+        title?.let { item { ListHeader { Text(stringResource(it), textAlign = TextAlign.Center) } } }
         when (val current = step) {
             VoiceStep.Checking, VoiceStep.Transcribing, VoiceStep.CleaningUp -> Unit
             VoiceStep.NoPermission -> {
@@ -366,6 +419,8 @@ fun VoiceScreen(nav: NavHostController, environmentId: String, target: VoiceTarg
             }
             VoiceStep.Unavailable -> item { Text(stringResource(R.string.voice_unavailable), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall) }
             VoiceStep.Recording -> {
+                val before = SpokenText.ending(spoken.before(redo))
+                if (before.isNotEmpty()) item { Text(before, color = Muted, textAlign = TextAlign.Center, maxLines = 2, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) }
                 item { Text("%d:%02d".format(seconds / 60, seconds % 60), style = MaterialTheme.typography.displaySmall, color = ErrorColor) }
                 item {
                     Button(
@@ -375,19 +430,28 @@ fun VoiceScreen(nav: NavHostController, environmentId: String, target: VoiceTarg
                         label = { Centered(stringResource(R.string.stop_recording)) },
                     )
                 }
+                if (spoken.parts.isNotEmpty()) item { OutlinedButton(onClick = { cancel() }, modifier = Modifier.fillMaxWidth(), label = { Centered(stringResource(R.string.cancel)) }) }
             }
-            is VoiceStep.Review -> {
-                item { Text(current.text, textAlign = TextAlign.Start, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) }
+            VoiceStep.Review -> {
+                // What was there before steps back, so the new words stand out.
+                val before = spoken.before(redo = true).length
+                val words = buildAnnotatedString {
+                    append(spoken.text)
+                    if (before > 0) addStyle(SpanStyle(color = Muted), 0, before)
+                }
+                item { Text(words, textAlign = TextAlign.Start, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)) }
+                problem?.let { item(key = "problem") { Text(it, color = ErrorColor, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall) } }
                 feedbackItemPublic(feedback)
                 item {
                     Button(
                         onClick = {
+                            val text = spoken.text
                             when (target) {
                                 is VoiceTarget.Reply -> runner.run(sent, after = { delay(800); nav.popBackStack(Routes.thread(environmentId, target.threadId), inclusive = false) }) {
-                                    sendReply(it, target.threadId, current.text)
+                                    sendReply(it, target.threadId, text)
                                 }
                                 is VoiceTarget.Field -> {
-                                    VoiceFields.results[target.key] = current.text
+                                    VoiceFields.results[target.key] = text
                                     nav.popBackStack()
                                 }
                             }
@@ -397,14 +461,31 @@ fun VoiceScreen(nav: NavHostController, environmentId: String, target: VoiceTarg
                         label = { Centered(stringResource(if (target is VoiceTarget.Reply) R.string.send else R.string.use_text)) },
                     )
                 }
-                item { OutlinedButton(onClick = { attempt++ }, modifier = Modifier.fillMaxWidth(), label = { Centered(stringResource(R.string.record_again)) }) }
+                // A title or a search is one short phrase; a message can go on.
+                if (request().mode.isMessage) item {
+                    FilledTonalButton(
+                        onClick = { record(again = false) },
+                        enabled = feedback != Feedback.Sending,
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = { Icon(painterResource(R.drawable.ic_mic), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                        label = { Text(stringResource(R.string.add_more)) },
+                    )
+                }
+                item {
+                    OutlinedButton(
+                        onClick = { record(again = true) },
+                        enabled = feedback != Feedback.Sending,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Centered(stringResource(if (spoken.parts.size > 1) R.string.redo_last else R.string.record_again)) },
+                    )
+                }
             }
             is VoiceStep.Failed -> {
                 item { Text(stringResource(R.string.voice_failed, current.reason), color = ErrorColor, textAlign = TextAlign.Center) }
                 item { FilledTonalButton(onClick = { attempt++ }, modifier = Modifier.fillMaxWidth(), label = { Centered(stringResource(R.string.record_again)) }) }
             }
         }
-    }
+    } }
 }
 
 private fun androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope.feedbackItemPublic(feedback: Feedback?) {

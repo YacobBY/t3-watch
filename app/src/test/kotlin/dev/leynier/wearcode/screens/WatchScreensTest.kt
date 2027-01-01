@@ -32,6 +32,7 @@ import dev.leynier.wearcode.repository
 import dev.leynier.wearcode.ui.Composer
 import dev.leynier.wearcode.ui.MainActivity
 import dev.leynier.wearcode.ui.NewTaskDraft
+import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -39,10 +40,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowAudioRecord
 import org.robolectric.shadows.ShadowLog
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class ScreensTestApp : WearCodeApp() {
     override fun onCreate() {
@@ -60,7 +65,10 @@ class ScreensTestApp : WearCodeApp() {
  * project "Demo project" with a finished thread "Summarise the README" and a thread "Pick a database…"
  * that waits on a question offering SQLite, Postgres and DuckDB. [readsAndStops] also needs an unread thread
  * "Speed up the order import" with a long answer that embeds a picture, one "Write the release notes" with a
- * picture attached to a message, and a running one "Refactor the payment module".
+ * picture attached to a message, and a running one "Refactor the payment module". [addsToAMessage] needs a server
+ * that can transcribe and `T3WATCH_IT_SPEECH`, a folder with 1.wav "Please say hello in one short sentence.", 2.wav
+ * "And also tell me which day comes after Monday." and 3.wav "Actually, tell me which month comes after March."
+ * (16 kHz, mono, 16 bit).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -208,6 +216,147 @@ class WatchScreensTest {
         }
     }
 
+    /** The microphone hears [wav] from the next recording on, then silence; without one, only silence. */
+    private fun listenTo(wav: File?) {
+        // The samples are the file's last chunk.
+        val bytes = wav?.readBytes() ?: ByteArray(0)
+        val start = if (wav == null) 0 else String(bytes, Charsets.ISO_8859_1).indexOf("data") + 8
+        val heard = ShortArray((bytes.size - start) / 2)
+        ByteBuffer.wrap(bytes, start, bytes.size - start).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(heard)
+        var at = 0
+        ShadowAudioRecord.setSource(object : ShadowAudioRecord.AudioRecordSource {
+            override fun readInShortArray(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int, isBlocking: Boolean): Int {
+                Thread.sleep(20)
+                val some = minOf(sizeInShorts, heard.size - at)
+                audioData.fill(0, offsetInShorts, offsetInShorts + sizeInShorts)
+                heard.copyInto(audioData, offsetInShorts, at, at + some)
+                at += some
+                return sizeInShorts
+            }
+        })
+    }
+
+    @Test fun addsToAMessage() {
+        val speech = System.getenv("T3WATCH_IT_SPEECH")?.let(::File)
+        assumeTrue("T3WATCH_IT_SPEECH not set", speech != null)
+        shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_PAIR)
+            .putExtra(MainActivity.EXTRA_PAIRING_LINK, link)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            fun back() = scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            fun shown(text: String) = compose.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
+            /** Stops when the recording has been heard. Not `SystemClock.sleep`, which takes no time here. */
+            fun stop() {
+                Thread.sleep(1_200)
+                tap("Stop and transcribe")
+            }
+            context.repository.onForeground()
+            waitForText("Server address")
+            compose.onNodeWithText("Pair").performClick()
+            waitForRow("Summarise the README")
+            tap("Summarise the README")
+            waitForText("Agent")
+            list().performScrollToNode(hasContentDescription("Voice reply"))
+            // Until the server has said it can transcribe, the button opens the watch's own dictation.
+            val client = context.repository.client(context.repository.environments.value.single().environmentId)!!
+            check(runBlocking { client.voiceDestination() } != null) { "this server cannot transcribe" }
+            compose.waitForIdle()
+            SystemClock.sleep(500)
+            compose.waitForIdle()
+
+            listenTo(null)
+            compose.onNode(hasContentDescription("Voice reply")).performClick()
+            waitForText("Stop and transcribe")
+            check(!shown("Cancel")) { "nothing to go back to yet" }
+            stop()
+            waitForText("Nothing was heard", 15_000)
+            listenTo(File(speech, "1.wav"))
+            tap("Record again")
+            waitForText("Stop and transcribe")
+            stop()
+            waitForText("Add more", 15_000)
+            check(shown("hello") && shown("Record again") && !shown("Nothing was heard")) { "the first sentence is missing" }
+            shot("30-first-sentence")
+
+            listenTo(File(speech, "2.wav"))
+            tap("Add more")
+            waitForText("Stop and transcribe")
+            check(shown("hello")) { "the recording does not say what it continues" }
+            shot("31-adding")
+            stop()
+            waitForText("Monday", 15_000)
+            check(shown("hello") && shown("Add more")) { "not both sentences" }
+            shot("32-two-sentences")
+            list().performScrollToNode(hasText("Redo last part") and hasClickAction())
+            shot("33-two-sentences-buttons")
+
+            // Silence, leaving with a swipe, and Cancel all keep what was said.
+            listenTo(null)
+            tap("Add more")
+            waitForText("Stop and transcribe")
+            stop()
+            waitForText("Nothing was heard", 15_000)
+            check(shown("hello") && shown("Monday")) { "a silent recording lost the text" }
+            shot("34-nothing-heard")
+            tap("Add more")
+            waitForText("Stop and transcribe")
+            back()
+            waitForText("Monday")
+            check(shown("hello") && !shown("Nothing was heard")) { "going back lost the text" }
+            tap("Redo last part")
+            waitForText("Stop and transcribe")
+            check(shown("hello") && !shown("Monday")) { "redoing should continue after the first sentence" }
+            shot("35-redoing")
+            tap("Cancel")
+            waitForText("Monday")
+
+            listenTo(File(speech, "3.wav"))
+            tap("Redo last part")
+            waitForText("Stop and transcribe")
+            stop()
+            waitForText("March", 15_000)
+            check(shown("hello") && !shown("Monday")) { "redo should replace only the last sentence" }
+            shot("36-redone")
+            tap("Send")
+            waitForText("Agent", 20_000)
+            waitForText("March", 20_000)
+            shot("37-sent")
+            back()
+
+            // A new thread: the text goes back to its screen, and can still be added to there.
+            waitForRow("Summarise the README")
+            repeat(4) { list().performTouchInput { swipeDown() }; compose.waitForIdle() }
+            listenTo(File(speech, "1.wav"))
+            compose.onNode(hasContentDescription("New thread")).performClick()
+            waitForText("No project")
+            tap("Demo project")
+            waitForText("Stop and transcribe", 20_000)
+            stop()
+            waitForText("Use this text", 15_000)
+            tap("Use this text")
+            waitForText("Start")
+            check("hello" in NewTaskDraft.text) { NewTaskDraft.text }
+            list().performScrollToNode(hasText("Record again") and hasClickAction())
+            shot("38-new-thread")
+            listenTo(File(speech, "2.wav"))
+            tap("Add more")
+            waitForText("Stop and transcribe")
+            tap("Cancel")
+            waitForText("Start")
+            check("hello" in NewTaskDraft.text) { "Cancel lost the task" }
+            tap("Add more")
+            waitForText("Stop and transcribe")
+            stop()
+            waitForText("Use this text", 15_000)
+            tap("Use this text")
+            waitForText("Start")
+            check("hello" in NewTaskDraft.text && "Monday" in NewTaskDraft.text) { NewTaskDraft.text }
+            shot("39-new-thread-added")
+            println("TASK: ${NewTaskDraft.text}")
+        }
+    }
+
     @Test fun walkThroughTheApp() {
         val intent = Intent(context, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_ROUTE, MainActivity.ROUTE_PAIR)
@@ -256,6 +405,14 @@ class WatchScreensTest {
             shot("08-projects")
             tap("Demo project")
             compose.waitUntil(30_000) { Composer.drafts.values.any { it.choice != null } }
+            // A server that can transcribe starts listening at once; this walk types its task.
+            val client = context.repository.client(context.repository.environments.value.single().environmentId)!!
+            if (runBlocking { client.voiceDestination() } != null) {
+                SystemClock.sleep(1_000)
+                compose.waitForIdle()
+                if (compose.onAllNodesWithText("Demo project").fetchSemanticsNodes().isEmpty()) back()
+                compose.waitForIdle()
+            }
             shot("09-new-task-empty")
             val key = Composer.drafts.entries.first { it.key.contains("new") || it.value.choice != null }.key
             Composer.drafts[key] = Composer.drafts.getValue(key).copy(runtimeMode = "approval-required")
@@ -266,9 +423,13 @@ class WatchScreensTest {
 
             // "Ask first" mode: the command waits for the tap on the watch, and runs after it.
             waitForText("Allow once", 90_000)
+            // An accidental double tap on the thread must not approve; a tap a moment later does. The clock stands
+            // still for the first one: scrolling or a picture would take longer than an accident does.
+            compose.mainClock.autoAdvance = false
+            compose.onNode(hasText("Allow once") and hasClickAction()).performClick()
+            compose.mainClock.autoAdvance = true
             shot("11-approval")
-            // An accidental double tap on the thread must not approve; a tap a moment later does.
-            tap("Allow once")
+            Thread.sleep(1_500)
             check(context.repository.environments.value.single().shell.threads.values.any { it.pendingRequest?.isApproval == true }) { "approved by an accidental tap" }
             SystemClock.sleep(1_000)
             list().performScrollToNode(hasText("Decline") and hasClickAction())

@@ -276,13 +276,17 @@ fun NewTaskConfirmScreen(nav: NavHostController, environmentId: String, projectI
             is Feedback.Failed -> item { Text(current.text, color = ErrorColor, textAlign = TextAlign.Center) }
             else -> Unit
         }
-        if (text.isNotBlank()) task.server?.let { record -> item(key = "again") {
+        if (text.isNotBlank()) task.add?.let { add -> item(key = "add") {
             FilledTonalButton(
-                onClick = record,
+                onClick = { add(text) },
+                enabled = feedback != Feedback.Sending,
                 modifier = Modifier.fillMaxWidth(),
                 icon = { Icon(painterResource(R.drawable.ic_mic), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                label = { Text(stringResource(R.string.record_audio)) },
+                label = { Text(stringResource(R.string.add_more)) },
             )
+        } }
+        if (text.isNotBlank()) task.server?.let { record -> item(key = "again") {
+            OutlinedButton(onClick = record, enabled = feedback != Feedback.Sending, modifier = Modifier.fillMaxWidth(), label = { Centered(stringResource(R.string.record_again)) })
         } }
         if (draft?.choice == null) {
             item { Text(stringResource(R.string.no_model), color = ErrorColor, textAlign = TextAlign.Center) }

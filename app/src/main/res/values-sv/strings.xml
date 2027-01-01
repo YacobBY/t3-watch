@@ -187,6 +187,8 @@
     <string name="voice_unavailable">Den här servern har ingen rösttranskribering. Lägg till en OpenAI-nyckel eller ladda ner en lokal modell i T3 Code under Inställningar → Röst.</string>
     <string name="mic_denied">Tillåt mikrofonen för att spela in.</string>
     <string name="record_again">Spela in igen</string>
+    <string name="add_more">Lägg till mer</string>
+    <string name="redo_last">Gör om sista delen</string>
     <string name="use_text">Använd texten</string>
     <string name="voice_failed">Kunde inte transkribera: %1$s</string>
     <string name="voice_empty">Inget hördes.</string>

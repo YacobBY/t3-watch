@@ -185,6 +185,8 @@
     <string name="voice_unavailable">このサーバーには音声文字起こしがありません。T3 Code の 設定 → 音声 で OpenAI キーを追加するか、ローカルモデルをダウンロードしてください。</string>
     <string name="mic_denied">録音するにはマイクを許可してください。</string>
     <string name="record_again">録音し直す</string>
+    <string name="add_more">続けて録音</string>
+    <string name="redo_last">最後の部分を録り直す</string>
     <string name="use_text">このテキストを使う</string>
     <string name="voice_failed">文字起こしできませんでした: %1$s</string>
     <string name="voice_empty">何も聞こえませんでした。</string>

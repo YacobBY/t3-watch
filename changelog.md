@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2027-01-01
+
+### Added
+
+- **Add more** after a recording: say another sentence and it joins the one before, as often as you like, before you send. Also for answers and new threads.
+- **Redo last part** records only the last sentence again and keeps the rest.
+
+### Changed
+
+- Cancelling, swiping away or saying nothing during an extra recording keeps what you already said.
+- The screen after a recording has more room: no title, and after an addition it opens at the new words.
+
 ## [0.4.0] - 2027-01-01
 
 Pair the watch once more after this update to see pictures in your agents' answers.

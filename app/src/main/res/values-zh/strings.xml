@@ -185,6 +185,8 @@
     <string name="voice_unavailable">此服务器没有语音转写。在 T3 Code 的 设置 → 语音 中添加 OpenAI 密钥或下载本地模型。</string>
     <string name="mic_denied">请允许使用麦克风以录音。</string>
     <string name="record_again">重新录音</string>
+    <string name="add_more">继续补充</string>
+    <string name="redo_last">重录最后一段</string>
     <string name="use_text">使用此文本</string>
     <string name="voice_failed">无法转写：%1$s</string>
     <string name="voice_empty">没有听到声音。</string>
